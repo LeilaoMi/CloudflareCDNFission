@@ -27,7 +27,7 @@
 #   OTX_TIMEOUT          OTX 单次请求超时秒数，默认 25
 #   OTX_BUDGET           本轮花在 OTX 上的总秒数上限，默认 1500
 #   OVERLAP_KNOWN_URLS   已知 IP 源的 URL，逗号分隔，默认是 generator 除 fission 外的 relay 源
-#                        （实时拉取）；为空则跳过重叠度计算
+#                        （实时拉取）；未设置用默认源，为空或 none 则跳过重叠度计算
 #   VERIFY_SAMPLE_N      本轮新增 IP 里抽多少条写进 verify-sample.txt，默认 30；0 表示不抽样
 
 import concurrent.futures as cf
@@ -106,9 +106,23 @@ DEFAULT_OVERLAP_URLS = [
     "https://raw.githubusercontent.com/NiREvil/vless/main/sub/country_proxies/US.txt",
     "https://dns.google/resolve?name=ProxyIP.US.CMLiussss.net&type=A",
 ]
-OVERLAP_KNOWN_URLS = [u.strip() for u in
-                      os.environ.get("OVERLAP_KNOWN_URLS", ",".join(DEFAULT_OVERLAP_URLS)).split(",")
-                      if u.strip()]
+
+
+def _overlap_urls():
+    """OVERLAP_KNOWN_URLS 的解析：未设置用默认源；为空或 none 跳过重叠度计算。
+
+    区分“未设置”与“空”很关键：Actions Variables 里没填的变量到工作流里就是空串，
+    直接透传会误关默认对照——工作流只在填了时才设变量，none 是 Actions 里显式关闭的写法。
+    """
+    raw = os.environ.get("OVERLAP_KNOWN_URLS")
+    if raw is None:
+        return list(DEFAULT_OVERLAP_URLS)
+    if raw.strip().lower() in ("", "none"):
+        return []
+    return [u.strip() for u in raw.split(",") if u.strip()]
+
+
+OVERLAP_KNOWN_URLS = _overlap_urls()
 VERIFY_SAMPLE_N = _env_int("VERIFY_SAMPLE_N", 30, minimum=0)
 
 DOH_URL = "https://dns.google/resolve"
@@ -535,14 +549,19 @@ def main():
     #    （轮换按日期序数走，不依赖 Netlas 周期——Netlas 死时周期不推进，日期照样走）
     seeds_all = [ip for ip in read_ips(SEEDS_FILE) + sorted(netlas_ips) if is_public(ip)]
     seeds_bootstrapped = 0
-    if MAX_SEEDS > 0 and len(seeds_all) < MAX_SEEDS:
+    # 缺口按 /24 数算：同一 /24 里多条种子最终只裂变一条，条数够不代表 /24 够；
+    # 补齐时排除已占用的 /24，否则补充项在最终去重时被丢弃、白占名额
+    present_24 = {ip.rsplit(".", 1)[0] for ip in seeds_all}
+    if MAX_SEEDS > 0 and len(present_24) < MAX_SEEDS:
         old_ips = [ip for ip in read_ips(IPS_FILE) if is_public(ip)]
         seen = set(seeds_all)
-        extra = [ip for ip in old_ips if ip not in seen]
-        extra = dedupe_by_24(extra, offset=today.toordinal())[:MAX_SEEDS - len(seeds_all)]
+        extra = [ip for ip in old_ips
+                 if ip not in seen and ip.rsplit(".", 1)[0] not in present_24]
+        extra = dedupe_by_24(extra, offset=today.toordinal())[:MAX_SEEDS - len(present_24)]
         seeds_all += extra
         seeds_bootstrapped = len(extra)
-    seeds = dedupe_by_24(seeds_all)[:MAX_SEEDS] if MAX_SEEDS > 0 else []
+    # 最终选择也按日期轮换：同一 /24 的多个候选每天换一条，不只轮换补充项
+    seeds = dedupe_by_24(seeds_all, offset=today.toordinal())[:MAX_SEEDS] if MAX_SEEDS > 0 else []
     log(f"种子 {len(seeds_all)}（其中自举 {seeds_bootstrapped}），按 /24 去重后裂变 {len(seeds)}")
 
     # 3. 反查 + 4. DoH 解析
@@ -571,9 +590,13 @@ def main():
     # 6. 附属产出：ips-meta（首次/末次见到时间与来源）、空跑计数、重叠度、抽样
     meta = load_meta()
     seeds_set = set(seeds_all)
+    # last_seen 只在真实再次发现时更新（Netlas 下载或裂变 DoH 解析到）：
+    # 仅从旧库保留、或只被当作种子复用的 IP 不算再次发现，否则陈旧计数永远是 0
+    rediscovered = netlas_ips | fission_ips
     for ip in merged:
         if ip in meta:
-            meta[ip]["last_seen"] = today_s
+            if ip in rediscovered:
+                meta[ip]["last_seen"] = today_s
         else:
             source = ("netlas" if ip in netlas_ips else
                       "fission" if ip in fission_ips else

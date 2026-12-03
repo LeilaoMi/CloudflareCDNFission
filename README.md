@@ -13,8 +13,8 @@
 | `output/ips.txt` | 一行一个 IPv4，累积去重，已剔除 Cloudflare 官方段和私网地址 |
 | `output/report.json` | 本轮各来源的数量、健康状态与重叠度 |
 | `output/netlas_state.json` | Netlas 切片进度与连续空跑计数 |
-| `output/ips-meta.json` | 每条 IP 的首次/末次见到时间与来源（`netlas` / `fission` / `seed` / `unknown`），陈旧只标记不删除 |
-| `output/verify-sample.txt` | 本轮新增 IP 的抽样（默认 30 条，同日同结果），供下游筛查用 |
+| `output/ips-meta.json` | 每条 IP 的首次/末次见到时间与来源（`netlas` / `fission` / `seed` / `unknown`），陈旧只标记不删除；末次见到时间只在真实再次发现（Netlas 下载或裂变解析到）时更新，仅保留不刷新 |
+| `output/verify-sample.txt` | 本轮新增 IP 的抽样记录（默认 30 条，同日同结果） |
 
 直接引用：`https://raw.githubusercontent.com/LeilaoMi/CloudflareCDNFission/main/output/ips.txt`
 
@@ -33,7 +33,7 @@
 - Secret `OTX_API_KEY`（推荐）：otx.alienvault.com 免费注册；不填很快会被 429 限流。
 - Secret `FISSION_SEEDS`（可选，仅 Actions）：额外种子。注意：种子本身也会写进公开的 `output/ips.txt`，只填可以公开的地址。
 - Variable `NETLAS_QUERY`（可选）：换查询语句（换了会从头切片）。
-- Variable `OVERLAP_KNOWN_URLS`（可选）：重叠度对照源，逗号分隔的 URL 列表；默认是 generator 除 fission 外的四个 relay 源（zip、countrymerge、NiREvil、cmliu-dns，实时拉取）。要换对照源改这个变量，为空则跳过重叠度计算。
+- Variable `OVERLAP_KNOWN_URLS`（可选）：重叠度对照源，逗号分隔的 URL 列表；默认是 generator 除 fission 外的四个 relay 源（zip、countrymerge、NiREvil、cmliu-dns，实时拉取）。要换对照源改这个变量；留空用默认源，填 `none` 跳过重叠度计算（本地运行时设空串同样跳过）。
 
 ## 本地运行
 
@@ -54,7 +54,7 @@ NETLAS_API_KEY=... OTX_API_KEY=... python Fission.py
 | `OTX_TIMEOUT` | `25` | OTX 单次超时秒数 |
 | `OTX_BUDGET` | `1500` | 本轮花在 OTX 上的总秒数上限 |
 | `DOH_DEADLINE` | `1200` | DoH 阶段最多花多少秒 |
-| `OVERLAP_KNOWN_URLS` | 见上 | 重叠度对照源，逗号分隔；为空跳过 |
+| `OVERLAP_KNOWN_URLS` | 见上 | 重叠度对照源，逗号分隔；留空用默认，`none` 或空串跳过 |
 | `VERIFY_SAMPLE_N` | `30` | 本轮新增 IP 里抽多少条写进 `verify-sample.txt`，`0` = 不抽样 |
 
 数值型环境变量非法时会回落默认值并记一行日志，不会整轮退出。

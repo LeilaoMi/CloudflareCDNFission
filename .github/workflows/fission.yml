@@ -37,6 +37,10 @@ jobs:
           FISSION_SEEDS: ${{ secrets.FISSION_SEEDS }}
         run: |
           if [ -n "$FISSION_SEEDS" ]; then printf '%s\n' "$FISSION_SEEDS" >> seeds.txt; fi
+      - name: Overlap sources
+        # 只有填了才传：没填时不设变量，程序用默认四个源；填 none 则程序跳过重叠度计算
+        if: vars.OVERLAP_KNOWN_URLS != ''
+        run: echo "OVERLAP_KNOWN_URLS=${{ vars.OVERLAP_KNOWN_URLS }}" >> "$GITHUB_ENV"
       - name: Run
         env:
           NETLAS_API_KEY: ${{ secrets.NETLAS_API_KEY }}

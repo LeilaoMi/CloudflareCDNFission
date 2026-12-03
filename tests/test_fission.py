@@ -347,6 +347,96 @@ def test_load_netlas_state_non_dict_json(tmp_path, monkeypatch):
     assert st["queue"] == ["0.0.0.0/0"] and st["cycles_done"] == 0
 
 
+def test_main_bootstrap_gap_counts_distinct_24s(tmp_path, monkeypatch):
+    # CodeRabbit Major 的例子：seeds.txt 两条同 /24，MAX_SEEDS=2 时旧代码按条数算够了、
+    # 不补齐，最终只裂变一条；现在按 /24 数算缺口，从库里补一条别的 /24
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 2)
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "")
+    (tmp_path / "seeds.txt").write_text("1.2.3.4\n1.2.3.9\n")
+    (tmp_path / "output").mkdir()
+    (tmp_path / "output" / "ips.txt").write_text("1.2.3.4\n1.2.3.9\n5.6.7.8\n9.9.9.9\n")
+    seen = []
+    monkeypatch.setattr(F, "reverse_lookup",
+                        lambda ip: (seen.append(ip) or (ip, {"example.com"}, {"otx": 1, "ip138": 0})))
+    monkeypatch.setattr(F, "doh_a", lambda d: (d, ["1.1.1.1"]))
+    assert F.main() == 0
+    import json
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["seeds_bootstrapped"] == 1
+    assert report["stats"]["seeds_used"] == 2
+    assert len(set(seen)) == 2 and set(seen) & {"1.2.3.4", "1.2.3.9"} and set(seen) & {"5.6.7.8", "9.9.9.9"}
+
+
+def test_main_final_seed_selection_rotates_by_date(tmp_path, monkeypatch):
+    # CodeRabbit Minor：最终选择以前固定 offset=0，同一 /24 永远只裂变第一条；
+    # 现在按日期轮换，连续两天应取不同条
+    import datetime
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 1)
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "")
+    (tmp_path / "seeds.txt").write_text("1.2.3.4\n1.2.3.9\n")
+    seen = []
+    monkeypatch.setattr(F, "reverse_lookup",
+                        lambda ip: (seen.append(ip) or (ip, {"example.com"}, {"otx": 1, "ip138": 0})))
+    monkeypatch.setattr(F, "doh_a", lambda d: (d, ["1.1.1.1"]))
+
+    def _fake_date(day):
+        class FakeDate(datetime.date):
+            @classmethod
+            def today(cls):
+                return cls(2026, 12, day)
+        return FakeDate
+
+    monkeypatch.setattr(F.datetime, "date", _fake_date(4))
+    assert F.main() == 0
+    monkeypatch.setattr(F.datetime, "date", _fake_date(5))
+    assert F.main() == 0
+    assert len(seen) == 2 and seen[0] != seen[1]
+    assert set(seen) == {"1.2.3.4", "1.2.3.9"}
+
+
+def test_main_last_seen_only_on_rediscovery(tmp_path, monkeypatch):
+    # CodeRabbit Minor：仅从旧库保留的 IP 不刷新 last_seen，否则陈旧计数永远是 0；
+    # 本轮又被 Netlas 下载到的才刷新
+    import datetime
+    import json
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 0)
+    (tmp_path / "output").mkdir()
+    today = datetime.date.today()
+    old_s = (today - datetime.timedelta(days=40)).isoformat()
+    (tmp_path / "output" / "ips.txt").write_text("1.2.3.4\n9.9.9.9\n")
+    (tmp_path / "output" / "ips-meta.json").write_text(json.dumps({
+        "1.2.3.4": {"first_seen": old_s, "last_seen": old_s, "source": "seed"},
+        "9.9.9.9": {"first_seen": old_s, "last_seen": old_s, "source": "netlas"},
+    }))
+
+    def fake_collect():
+        return {"9.9.9.9"}, {"requests": 1, "ips": 1}, F.load_netlas_state()
+
+    monkeypatch.setattr(F, "collect_netlas", fake_collect)
+    assert F.main() == 0
+    meta = json.loads((tmp_path / "output" / "ips-meta.json").read_text())
+    assert meta["1.2.3.4"]["last_seen"] == old_s  # 只保留，没重新发现
+    assert meta["9.9.9.9"]["last_seen"] == today.isoformat()  # 本轮又下载到
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["meta_stale_30d"] == 1
+
+
+def test_overlap_urls_env(monkeypatch):
+    # CodeRabbit Minor：未设置用默认源；空串或 none 跳过——Actions 里没填的变量就是空串，
+    # 不能让它误关默认对照
+    monkeypatch.delenv("OVERLAP_KNOWN_URLS", raising=False)
+    assert F._overlap_urls() == F.DEFAULT_OVERLAP_URLS
+    monkeypatch.setenv("OVERLAP_KNOWN_URLS", "")
+    assert F._overlap_urls() == []
+    monkeypatch.setenv("OVERLAP_KNOWN_URLS", "none")
+    assert F._overlap_urls() == []
+    monkeypatch.setenv("OVERLAP_KNOWN_URLS", "https://a.example/x.txt, https://b.example/y.txt")
+    assert F._overlap_urls() == ["https://a.example/x.txt", "https://b.example/y.txt"]
+
+
 def test_load_netlas_state_migrates_pending(tmp_path, monkeypatch):
     import json
     p = tmp_path / "st.json"
