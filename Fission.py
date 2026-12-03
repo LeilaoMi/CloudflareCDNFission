@@ -465,7 +465,7 @@ def collect_netlas():
             log(f"Netlas 停止：{e}")
             stats["error"] = str(e)[:200]
             break
-    filtered = {ip for ip in got if IPV4_RE.fullmatch(ip)}
+    filtered = {ip for ip in got if isinstance(ip, str) and IPV4_RE.fullmatch(ip)}
     stats.update(requests=used, ips=len(filtered), queue_left=len(st["queue"]),
                  cycles_done=st.get("cycles_done", 0))
     log(f"Netlas：{stats}")

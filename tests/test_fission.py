@@ -457,15 +457,38 @@ def test_collect_netlas_stats_count_attempts_and_filtered_ips(tmp_path, monkeypa
     assert st["requests"] == 2 and st["downloads"] == 1 and st["ips"] == 1
 
 
-def test_save_netlas_state_round_trip(tmp_path, monkeypatch):
-    # fresh-eyes F5：状态文件改原子写（tmp + os.replace），写完可读回、不残留 tmp
+def test_save_netlas_state_atomic_write(tmp_path, monkeypatch):
+    # fresh-eyes F5 + 复审 Nit：状态文件走 tmp + os.replace 原子写；
+    # 只断言可读回不够（plain-open 写法也能通过），须断言 replace 确实被调用
     import os
     p = tmp_path / "st.json"
     monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    calls = []
+    orig_replace = os.replace
+
+    def spy(src, dst):
+        calls.append((src, dst))
+        return orig_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", spy)
     F.save_netlas_state({"query": F.NETLAS_QUERY, "queue": ["1.0.0.0/8"],
                          "cycles_done": 2, "empty_runs": 1})
+    assert calls == [(str(p) + ".tmp", str(p))]
     assert F.load_netlas_state()["queue"] == ["1.0.0.0/8"]
     assert not os.path.exists(str(p) + ".tmp")
+
+
+def test_collect_netlas_ignores_non_string_ip(tmp_path, monkeypatch):
+    # 复审发现（第 7 单外、前存）：Netlas 行里 ip 不是字符串时，
+    # fullmatch 会在循环的 try 外抛错、整轮崩掉；未验证是否真会发生，先守住
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
+    monkeypatch.setattr(F, "_netlas",
+                        lambda *a, **kw: [{"data": {"ip": 123}},
+                                          {"data": {"ip": "64.1.2.3"}}])
+    ips, st, state = F.collect_netlas()
+    assert ips == {"64.1.2.3"} and st["ips"] == 1
 
 
 def test_main_meta_prunes_orphans(tmp_path, monkeypatch):
