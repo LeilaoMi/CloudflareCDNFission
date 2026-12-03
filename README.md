@@ -21,15 +21,15 @@
 ## 一轮做什么
 
 1. **Netlas**（有 `NETLAS_API_KEY` 时）：查询 `http.headers.server:"cloudflare" AND port:443 AND http.status_code:403 AND geo.country:US AND host_type:ip`。免费版单次最多 200 条，所以按 IP 段对半切片：直接下载，返回满 200 条就继续切（切到 /26 为止，再满就记一条截断日志，不静默丢尾部）。进度存 `netlas_state.json`，每轮最多 `NETLAS_MAX_REQUESTS` 次请求，几轮轮完一遍后从头再来。
-2. **种子**：`seeds.txt`（本地运行时自己建，一行一个 IP 或直接放 FOFA CSV）+ secret `FISSION_SEEDS`（仅 Actions，会追加进 `seeds.txt`）+ 本轮 Netlas 拿到的 IP；不够 `MAX_SEEDS` 时用已入库的 IP 自举补齐——裂变本身不依赖 Netlas，Netlas 额度用完也能继续跑。按 /24 去重，每周期轮换取同一 /24 里的不同条。
+2. **种子**：`seeds.txt`（本地运行时自己建，一行一个 IP 或直接放 FOFA CSV）+ secret `FISSION_SEEDS`（仅 Actions，会追加进 `seeds.txt`）+ 本轮 Netlas 拿到的 IP；不够 `MAX_SEEDS` 时用已入库的 IP 自举补齐——裂变本身不依赖 Netlas，Netlas 额度用完也能继续跑。按 /24 去重，每天轮换取同一 /24 里的不同条。
 3. **裂变**：反查同 IP 绑定过的域名（AlienVault OTX passive DNS + site.ip138.com，取并集），再经 DoH（dns.google）解析回 IPv4。ipchaxun.com 已下线：它与 ip138 在 600 个种子上返回的域名数完全相同，纯属冗余。
-4. **过滤合并**：剔除 Cloudflare 官方段、私网 / 保留地址，并进 `output/ips.txt`；同时更新 `ips-meta.json`，算与已知源的重叠度（见下），抽 `verify-sample.txt`。连续 3 轮空跑（Netlas 无产出且无种子）工作流会标红。
+4. **过滤合并**：剔除 Cloudflare 官方段、私网 / 保留地址，并进 `output/ips.txt`；同时更新 `ips-meta.json`，算与已知源的重叠度（见下），抽 `verify-sample.txt`。连续 3 轮空跑（没有新增 IP 且 Netlas 无产出）工作流会标红。
 
 ## GitHub Actions
 
 `Fission` 工作流每天北京时间 04:30 跑一次，也可手动触发；结果提交回仓库。
 
-- Secret `NETLAS_API_KEY`（推荐）：netlas.io 免费注册，Community 版每月约 2,500 search coins；默认每天约 15 次请求，可用满月。额度用完会 402，工作流连续 3 轮空跑会标红。
+- Secret `NETLAS_API_KEY`（推荐）：netlas.io 免费注册，Community 版每月约 2,500 search coins；默认每天约 15 次请求，是节流方向——单次请求的币成本未确认（11-25 至 11-27 三天 108 次请求后归零，但期初余额未确认），12-24 刷新后按实测再调。额度用完会 402，工作流连续 3 轮空跑会标红。
 - Secret `OTX_API_KEY`（推荐）：otx.alienvault.com 免费注册；不填很快会被 429 限流。
 - Secret `FISSION_SEEDS`（可选，仅 Actions）：额外种子。注意：种子本身也会写进公开的 `output/ips.txt`，只填可以公开的地址。
 - Variable `NETLAS_QUERY`（可选）：换查询语句（换了会从头切片）。

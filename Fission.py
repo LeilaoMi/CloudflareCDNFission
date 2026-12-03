@@ -7,19 +7,21 @@
 #      进度存在 output/netlas_state.json，每轮只花 NETLAS_MAX_REQUESTS 次请求，几轮轮完一遍再从头开始；
 #      只下载不数数：返回满 200 条就对半切（切到 /26 为止，再满记截断不静默丢）
 #   2. 种子 = seeds.txt + secret FISSION_SEEDS + 本轮 Netlas 新 IP，不够 MAX_SEEDS 时用已入库 IP 自举补齐，
-#      按 /24 去重（每周期轮换取不同条）
+#      按 /24 去重（每天轮换取同一 /24 里的不同条；轮换按日期走，Netlas 死时照样转）
 #   3. 反查同 IP 域名（AlienVault OTX passive DNS + ip138，取并集）
 #   4. DoH 解析回 IPv4
 #   5. 丢掉 Cloudflare 官方段和私网/保留地址
 #   6. 并进 output/ips.txt（一行一个 IP，累积去重），写 output/report.json；同时维护
 #      output/ips-meta.json（每条 IP 的首次/末次见到时间与来源）与 output/verify-sample.txt
-#      （本轮新增 IP 的抽样，供下游筛查）；有配置时算与已知源的重叠度；连续 3 轮空跑记为不健康
+#      （本轮新增 IP 的抽样，供下游筛查）；有配置时算与已知源的重叠度；连续 3 轮空跑
+#      （无新增 IP 且 Netlas 无产出）记为不健康
 #
 # 环境变量：
 #   NETLAS_API_KEY       Netlas key（可选）；不填就跳过 Netlas
 #   NETLAS_QUERY         Netlas 查询，默认见 NETLAS_DEFAULT_QUERY
-#   NETLAS_MAX_REQUESTS  本轮最多调多少次 Netlas API，默认 15（Community 档每月约 2,500 search coins，
-#                        约 15 次/天可用满月；超了会 402，工作流连续 3 轮空跑会标红）
+#   NETLAS_MAX_REQUESTS  本轮最多调多少次 Netlas API，默认 15（Community 档每月约 2,500 search coins；
+#                        15 次/天是节流方向，单次成本未确认——11-25 至 11-27 三天 108 次请求后归零，
+#                        但期初余额未确认；12-24 刷新后按实测再调。额度用完会 402，工作流连续 3 轮空跑会标红）
 #   MAX_SEEDS            每轮最多用多少个种子做裂变（/24 去重后），默认 200；0 表示不裂变（种子仍会写入输出）
 #   OTX_API_KEY          AlienVault OTX 免费 key（可选；不填很快会被 429 限流）
 #   OTX_TIMEOUT          OTX 单次请求超时秒数，默认 25
@@ -145,7 +147,7 @@ def read_ips(path):
 
 
 def dedupe_by_24(ips, offset=0):
-    """每 /24 只留一条；offset 轮换取同一 /24 里的不同条（offset 取 cycles_done 时每周期换一条）。"""
+    """每 /24 只留一条；offset 轮换取同一 /24 里的不同条（offset 取日期序数时每天换一条）。"""
     groups, order = {}, []
     for ip in ips:
         key = ip.rsplit(".", 1)[0]
@@ -381,10 +383,13 @@ def load_netlas_state():
         try:
             ipaddress.ip_network(c)
             queue.append(c)
-        except ValueError:
+        except (ValueError, TypeError):
             log(f"Netlas 状态里丢弃非法 CIDR：{c}")
     st["queue"] = queue or ["0.0.0.0/0"]
-    st["cycles_done"] = int(st.get("cycles_done") or 0)
+    try:
+        st["cycles_done"] = int(st.get("cycles_done") or 0)
+    except (TypeError, ValueError):
+        st["cycles_done"] = 0
     return st
 
 
@@ -447,12 +452,22 @@ def collect_netlas():
 # ---------- 产出附属：来源、重叠度、抽样 ----------
 
 def load_meta():
-    """ips-meta.json：{ip: {first_seen, last_seen, source}}；无文件或损坏从空开始。"""
+    """ips-meta.json：{ip: {first_seen, last_seen, source}}；无文件或损坏从空开始。
+
+    形状不对的条目（不是 dict，或日期不是字符串）直接丢弃，下轮按新 IP 重建——
+    损坏的元数据不值得让整轮崩掉。
+    """
     try:
         with open(META_FILE, encoding="utf-8") as f:
             m = json.load(f)
         if isinstance(m, dict):
-            return m
+            good = {ip: e for ip, e in m.items()
+                    if isinstance(e, dict)
+                    and isinstance(e.get("first_seen"), str)
+                    and isinstance(e.get("last_seen"), str)}
+            if len(good) < len(m):
+                log(f"ips-meta.json 丢弃 {len(m) - len(good)} 条形状不对的条目")
+            return good
     except (OSError, ValueError):
         pass
     return {}
@@ -510,15 +525,15 @@ def main():
     netlas_ips = {ip for ip in netlas_ips if keep(ip)}
 
     # 2. 种子：seeds.txt + 本轮 Netlas 新 IP；不够 MAX_SEEDS 时用已入库 IP 自举补齐，
-    #    裂变不依赖 Netlas 也能跑；按 /24 去重，每周期轮换取同一 /24 里的不同条
-    cycles = netlas_state.get("cycles_done", 0) if isinstance(netlas_state, dict) else 0
+    #    裂变不依赖 Netlas 也能跑；按 /24 去重，每天轮换取同一 /24 里的不同条
+    #    （轮换按日期序数走，不依赖 Netlas 周期——Netlas 死时周期不推进，日期照样走）
     seeds_all = [ip for ip in read_ips(SEEDS_FILE) + sorted(netlas_ips) if is_public(ip)]
     seeds_bootstrapped = 0
     if MAX_SEEDS > 0 and len(seeds_all) < MAX_SEEDS:
         old_ips = [ip for ip in read_ips(IPS_FILE) if is_public(ip)]
         seen = set(seeds_all)
         extra = [ip for ip in old_ips if ip not in seen]
-        extra = dedupe_by_24(extra, offset=cycles)[:MAX_SEEDS - len(seeds_all)]
+        extra = dedupe_by_24(extra, offset=today.toordinal())[:MAX_SEEDS - len(seeds_all)]
         seeds_all += extra
         seeds_bootstrapped = len(extra)
     seeds = dedupe_by_24(seeds_all)[:MAX_SEEDS] if MAX_SEEDS > 0 else []
@@ -568,12 +583,15 @@ def main():
             stale = True
         meta_stale_30d += stale
 
-    empty = len(new_ips) == 0 and len(netlas_ips) == 0 and len(fission_ips) == 0
-    empty_runs = 0
-    if isinstance(netlas_state, dict):
-        empty_runs = (netlas_state.get("empty_runs", 0) + 1) if empty else 0
-        netlas_state["empty_runs"] = empty_runs
-    save_netlas_state(netlas_state)  # 结果落盘后再推进 Netlas 进度
+    # 空跑 = 本轮没有新增 IP，且 Netlas 没有产出。自举裂变只解析已知的 IP 时也算空跑：
+    # 产出来源活着，但没有新东西，连续 3 轮就该标红。
+    empty = len(new_ips) == 0 and len(netlas_ips) == 0
+    # 空跑计数与 Netlas 尝试分开记：Netlas 被跳过（无 key 或配额 0）时也一样记账，
+    # 否则计数会在 key 拔掉后卡在旧值，report 与工作流检查步互相矛盾
+    book = netlas_state if isinstance(netlas_state, dict) else load_netlas_state()
+    empty_runs = (book.get("empty_runs", 0) + 1) if empty else 0
+    book["empty_runs"] = empty_runs
+    save_netlas_state(book)  # 结果落盘后再推进 Netlas 进度
 
     if not OVERLAP_KNOWN_URLS:
         overlap = {"skipped": True, "reason": "未配置对照源"}
@@ -586,8 +604,10 @@ def main():
                        "new_run": overlap_stats(new_ips, known), "sources": loaded}
 
     sample = pick_verify_sample(new_ips, VERIFY_SAMPLE_N, seed=today_s)
-    with open(SAMPLE_FILE, "w") as f:
+    sample_tmp = SAMPLE_FILE + ".tmp"
+    with open(sample_tmp, "w") as f:
         f.write("\n".join(sample) + ("\n" if sample else ""))
+    os.replace(sample_tmp, SAMPLE_FILE)
 
     stats = {"netlas": netlas_stats, "seeds_used": len(seeds),
              "seeds_bootstrapped": seeds_bootstrapped, "domains": len(domains),

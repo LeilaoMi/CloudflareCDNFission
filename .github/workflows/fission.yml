@@ -74,7 +74,7 @@ jobs:
           done
           exit 1
       - name: Check empty runs
-        # 空跑计数已随上一步提交入库；连续 3 轮空跑（Netlas 无产出且无种子）让本轮标红，别再静默绿
+        # 空跑计数已随上一步提交入库；连续 3 轮空跑（没有新增 IP 且 Netlas 无产出）让本轮标红，别再静默绿
         run: |
           python - <<'PY'
           import json, os
@@ -84,5 +84,5 @@ jobs:
               n = json.load(open(path)).get("empty_runs", 0)
           print(f"empty_runs={n}")
           if n >= 3:
-              raise SystemExit("连续 3 轮空跑：Netlas 无产出且无种子，见 report.json 的 healthy/empty_runs")
+              raise SystemExit("连续 3 轮空跑：没有新增 IP 且 Netlas 无产出，见 report.json 的 healthy/empty_runs")
           PY

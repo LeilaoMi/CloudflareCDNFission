@@ -205,7 +205,8 @@ def test_main_self_seeds_when_netlas_empty(tmp_path, monkeypatch):
     report = json.loads((tmp_path / "output" / "report.json").read_text())
     assert report["stats"]["seeds_bootstrapped"] == 2
     assert report["stats"]["seeds_used"] == 2
-    assert sorted(seen) == ["1.2.3.4", "5.6.7.8"]  # 每 /24 一条，自举补齐
+    # 每 /24 一条，自举补齐；1.2.3.x 那条按当天日期轮换，具体是哪条不固定
+    assert len(set(seen)) == 2 and set(seen) & {"1.2.3.4", "1.2.3.9"} and "5.6.7.8" in seen
 
 
 def test_main_empty_runs_counter(tmp_path, monkeypatch):
@@ -221,6 +222,49 @@ def test_main_empty_runs_counter(tmp_path, monkeypatch):
     import json
     report = json.loads((tmp_path / "output" / "report.json").read_text())
     assert report["stats"]["empty_runs"] == 2 and report["stats"]["healthy"] is False
+
+
+def test_main_empty_runs_counter_keyless(tmp_path, monkeypatch):
+    # Netlas 被跳过（无 key）时空跑计数一样记账，不卡在旧值
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 0)
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "")
+    assert F.main() == 0
+    assert F.main() == 0
+    import json
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["empty_runs"] == 2 and report["stats"]["healthy"] is False
+    state = json.loads((tmp_path / "output" / "netlas_state.json").read_text())
+    assert state["empty_runs"] == 2
+
+
+def test_main_saturated_fission_counts_empty(tmp_path, monkeypatch):
+    # 自举裂变只解析已知的 IP、没有新增时也算空跑（Netlas 无产出）
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 2)
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "")
+    (tmp_path / "output").mkdir()
+    (tmp_path / "output" / "ips.txt").write_text("1.2.3.4\n5.6.7.8\n")
+    monkeypatch.setattr(F, "reverse_lookup",
+                        lambda ip: (ip, {"example.com"}, {"otx": 1, "ip138": 0}))
+    monkeypatch.setattr(F, "doh_a", lambda d: (d, ["1.2.3.4"]))
+    assert F.main() == 0
+    import json
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["new_this_run"] == 0 and report["stats"]["fission_ips"] == 1
+    assert report["stats"]["empty_runs"] == 1 and report["stats"]["healthy"] is False
+
+
+def test_load_meta_drops_corrupt_entries(tmp_path, monkeypatch):
+    import json
+    p = tmp_path / "meta.json"
+    p.write_text(json.dumps({
+        "1.2.3.4": {"first_seen": "2026-12-01", "last_seen": "2026-12-03", "source": "netlas"},
+        "5.6.7.8": "oops",
+        "9.9.9.9": {"first_seen": "2026-12-01", "last_seen": 123, "source": "seed"},
+    }))
+    monkeypatch.setattr(F, "META_FILE", str(p))
+    assert list(F.load_meta()) == ["1.2.3.4"]
 
 
 def test_overlap_stats_and_load(monkeypatch):
