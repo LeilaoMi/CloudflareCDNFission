@@ -338,6 +338,15 @@ def test_main_full_run_writes_sample_and_overlap(tmp_path, monkeypatch):
     assert st["healthy"] is True and st["empty_runs"] == 0
 
 
+def test_load_netlas_state_non_dict_json(tmp_path, monkeypatch):
+    # 状态文件是合法 JSON 但不是对象（如 [1,2]）时不崩，用默认状态从头开始
+    p = tmp_path / "netlas_state.json"
+    p.write_text("[1, 2]")
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    st = F.load_netlas_state()
+    assert st["queue"] == ["0.0.0.0/0"] and st["cycles_done"] == 0
+
+
 def test_load_netlas_state_migrates_pending(tmp_path, monkeypatch):
     import json
     p = tmp_path / "st.json"

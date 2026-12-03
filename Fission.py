@@ -13,7 +13,7 @@
 #   5. 丢掉 Cloudflare 官方段和私网/保留地址
 #   6. 并进 output/ips.txt（一行一个 IP，累积去重），写 output/report.json；同时维护
 #      output/ips-meta.json（每条 IP 的首次/末次见到时间与来源）与 output/verify-sample.txt
-#      （本轮新增 IP 的抽样，供下游筛查）；有配置时算与已知源的重叠度；连续 3 轮空跑
+#      （本轮新增 IP 的抽样记录）；有配置时算与已知源的重叠度；连续 3 轮空跑
 #      （无新增 IP 且 Netlas 无产出）记为不健康
 #
 # 环境变量：
@@ -373,7 +373,7 @@ def load_netlas_state():
     try:
         with open(NETLAS_STATE_FILE, encoding="utf-8") as f:
             raw = json.load(f)
-        if raw.get("query") == NETLAS_QUERY and isinstance(raw.get("queue"), list):
+        if isinstance(raw, dict) and raw.get("query") == NETLAS_QUERY and isinstance(raw.get("queue"), list):
             st = raw
     except (OSError, ValueError):
         pass
@@ -504,7 +504,7 @@ def overlap_stats(ips, known):
 
 
 def pick_verify_sample(new_ips, n, seed):
-    """从本轮新增 IP 里确定性抽样（同日同结果），供下游筛查；n<=0 或无新增返回空。
+    """从本轮新增 IP 里确定性抽样（同日同结果），仅作本轮新增记录；n<=0 或无新增返回空。
 
     不用 random：按 (seed, IP) 的 SHA-256 排序取前 n 条——确定性、可复现，
     抽样对象是公开 IP、种子是公开日期，本来就不需要随机数。
