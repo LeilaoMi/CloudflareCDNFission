@@ -61,39 +61,48 @@ def test_collect_netlas_splits_and_downloads(tmp_path, monkeypatch):
     monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
     monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
     monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
-    counts = {"0.0.0.0/0": 300, "0.0.0.0/1": 150, "128.0.0.0/1": 0}
+    rows = {"0.0.0.0/0": 200, "0.0.0.0/1": 150, "128.0.0.0/1": 0}
 
     def fake(method, path, **kw):
-        if path == "/responses_count/":
-            cidr = kw["params"]["q"].rsplit('ip:"', 1)[1].rstrip('"')
-            return {"count": counts[cidr]}
-        return [{"data": {"ip": "64.1.2.3"}}, {"data": {"ip": "64.1.2.3"}}]
+        assert method == "POST" and path == "/responses/download/"
+        cidr = kw["json"]["q"].rsplit('ip:"', 1)[1].rstrip('"')
+        return [{"data": {"ip": "64.1.2.3"}}] * rows[cidr]
 
     monkeypatch.setattr(F, "_netlas", fake)
     ips, st, state = F.collect_netlas()
     assert ips == {"64.1.2.3"}
-    assert st["count_calls"] == 3 and st["downloads"] == 1
+    assert st["downloads"] == 3 and st["truncated_slices"] == 0
+    assert state["queue"] == ["0.0.0.0/0"] and st["cycles_done"] == 1  # 队空即 refill 后收工
     assert state["pending"] is None
 
 
-def test_collect_netlas_keeps_pending_when_budget_runs_out(tmp_path, monkeypatch):
+def test_collect_netlas_keeps_head_when_download_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
     monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
-    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 1)
-    calls = []
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
 
     def fake(method, path, **kw):
-        calls.append(path)
-        if path == "/responses_count/":
-            return {"count": 5}
-        return [{"data": {"ip": "64.1.2.3"}}]
+        raise RuntimeError("boom")
 
     monkeypatch.setattr(F, "_netlas", fake)
-    _, _, state = F.collect_netlas()
-    assert state["pending"] == {"cidr": "0.0.0.0/0", "count": 5}
-    F.save_netlas_state(state)
-    ips, _, state = F.collect_netlas()
-    assert ips == {"64.1.2.3"} and calls == ["/responses_count/", "/responses/download/"]
+    ips, st, state = F.collect_netlas()
+    assert ips == set() and "error" in st
+    assert state["queue"] == ["0.0.0.0/0"]  # 下载失败的切片留在队首，下轮重试
+
+
+def test_collect_netlas_truncates_at_floor(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
+    (tmp_path / "st.json").write_text(
+        __import__("json").dumps({"query": F.NETLAS_QUERY, "queue": ["16.217.18.0/24"],
+                                  "cycles_done": 0, "pending": None}))
+    monkeypatch.setattr(F, "_netlas",
+                        lambda method, path, **kw: [{"data": {"ip": "64.1.2.3"}}] * 200)
+    ips, st, state = F.collect_netlas()
+    # /24 满→拆 /25，/25 满→拆 /26，4 个 /26 全满记截断，队空后周期+1 收工
+    assert st["downloads"] == 7 and st["truncated_slices"] == 4
+    assert st["cycles_done"] == 1 and state["queue"] == ["0.0.0.0/0"]
 
 
 def test_slice_query_is_grouped(monkeypatch):
@@ -103,4 +112,188 @@ def test_slice_query_is_grouped(monkeypatch):
 
 def test_is_public_rejects_multicast():
     assert not F.is_public("224.0.0.1")
+
+
+def test_dedupe_by_24_rotates():
+    ips = ["1.2.3.4", "1.2.3.9", "1.2.4.1"]
+    assert F.dedupe_by_24(ips, offset=0) == ["1.2.3.4", "1.2.4.1"]
+    assert F.dedupe_by_24(ips, offset=1) == ["1.2.3.9", "1.2.4.1"]
+    assert F.dedupe_by_24(ips, offset=2) == ["1.2.3.4", "1.2.4.1"]  # 2 % 2 == 0，回到第一条
+
+
+def test_env_int_falls_back(monkeypatch):
+    assert F._env_int("NO_SUCH_VAR_XYZ", 7) == 7
+    monkeypatch.setenv("NO_SUCH_VAR_XYZ", "abc")
+    assert F._env_int("NO_SUCH_VAR_XYZ", 7) == 7
+    monkeypatch.setenv("NO_SUCH_VAR_XYZ", "-3")
+    assert F._env_int("NO_SUCH_VAR_XYZ", 7, minimum=0) == 0
+    monkeypatch.setenv("NO_SUCH_VAR_XYZ", "xyz")
+    assert F._env_float("NO_SUCH_VAR_XYZ", 2.5) == 2.5
+
+
+def test_load_cf_networks_truncated_falls_back(monkeypatch):
+    class Resp:
+        text = "104.16.0.0/13\n104.24.0.0/14\n"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(F.session, "get", lambda *a, **k: Resp())
+    assert F.load_cf_networks() == [ipaddress.ip_network(c) for c in F.CF_IPV4_FALLBACK]
+
+
+def test_reverse_otx_exhaustion_stops(monkeypatch):
+    saved = dict(F._otx_state)
+    calls = []
+
+    class Resp:
+        status_code = 429
+        headers = {"Retry-After": "0"}
+
+        def raise_for_status(self):
+            pass
+
+    def fake_get(*a, **k):
+        calls.append(1)
+        return Resp()
+
+    try:
+        F._otx_state.update({"deadline": None, "stopped": None, "cooldown_until": 0.0})
+        monkeypatch.setattr(F, "OTX_BUDGET", 10000.0)
+        monkeypatch.setitem(F._limits, "otx", F.RateLimiter(0))
+        monkeypatch.setattr(F.session, "get", fake_get)
+        import pytest
+        with pytest.raises(F.OtxStopped):
+            F.reverse_otx("1.2.3.4")
+        assert len(calls) == 4  # 4 次全 429，第 5 次不再试，直接停用
+    finally:
+        F._otx_state.update(saved)
+
+
+def _stub_main_env(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(F, "OVERLAP_KNOWN_URLS", [])
+    monkeypatch.setattr(F, "VERIFY_SAMPLE_N", 0)
+    monkeypatch.setattr(F, "load_cf_networks", lambda: [])
+
+
+def test_main_max_seeds_zero_merges_seeds(tmp_path, monkeypatch):
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 0)
+    (tmp_path / "seeds.txt").write_text("1.2.3.4\n5.6.7.8\n")
+    assert F.main() == 0
+    assert F.read_ips(str(tmp_path / "output" / "ips.txt")) == ["1.2.3.4", "5.6.7.8"]
+    import json
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["seeds_used"] == 0 and report["stats"]["new_this_run"] == 2
+    meta = json.loads((tmp_path / "output" / "ips-meta.json").read_text())
+    assert meta["1.2.3.4"]["source"] == "seed" and len(meta) == 2
+
+
+def test_main_self_seeds_when_netlas_empty(tmp_path, monkeypatch):
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 2)
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "")
+    (tmp_path / "output").mkdir()
+    (tmp_path / "output" / "ips.txt").write_text("1.2.3.4\n1.2.3.9\n5.6.7.8\n9.9.9.9\n")
+    seen = []
+    monkeypatch.setattr(F, "reverse_lookup",
+                        lambda ip: (seen.append(ip) or (ip, {"example.com"}, {"otx": 1, "ip138": 0})))
+    monkeypatch.setattr(F, "doh_a", lambda d: (d, ["1.1.1.1"]))
+    assert F.main() == 0
+    import json
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["seeds_bootstrapped"] == 2
+    assert report["stats"]["seeds_used"] == 2
+    assert sorted(seen) == ["1.2.3.4", "5.6.7.8"]  # 每 /24 一条，自举补齐
+
+
+def test_main_empty_runs_counter(tmp_path, monkeypatch):
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 0)
+
+    def fake_collect():
+        return set(), {"requests": 0, "ips": 0}, F.load_netlas_state()
+
+    monkeypatch.setattr(F, "collect_netlas", fake_collect)
+    assert F.main() == 0
+    assert F.main() == 0
+    import json
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["empty_runs"] == 2 and report["stats"]["healthy"] is False
+
+
+def test_overlap_stats_and_load(monkeypatch):
+    assert F.overlap_stats(["1.1.1.1", "2.2.2.2"], {"1.1.1.1"}) == {"total": 2, "known": 1, "new": 1}
+
+    class Resp:
+        text = "1.1.1.1\nfoo 2.2.2.2"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(F.session, "get", lambda *a, **k: Resp())
+    known, loaded = F.load_known_ips(["https://example.com/a.txt"])
+    assert known == {"1.1.1.1", "2.2.2.2"} and loaded == ["https://example.com/a.txt"]
+    monkeypatch.setattr(F.session, "get", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    known, loaded = F.load_known_ips(["https://example.com/a.txt"])
+    assert known == set() and loaded == []
+
+
+def test_pick_verify_sample_deterministic():
+    pool = [f"1.2.3.{i}" for i in range(10)]
+    a = F.pick_verify_sample(pool, 3, seed="2026-12-04")
+    b = F.pick_verify_sample(pool, 3, seed="2026-12-04")
+    assert a == b and len(a) == 3 and set(a) <= set(pool)
+    assert F.pick_verify_sample(pool, 0, seed="2026-12-04") == []
+    assert F.pick_verify_sample([], 3, seed="2026-12-04") == []
+
+
+def test_main_full_run_writes_sample_and_overlap(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(F, "VERIFY_SAMPLE_N", 1)
+    monkeypatch.setattr(F, "MAX_SEEDS", 2)
+    monkeypatch.setattr(F, "OVERLAP_KNOWN_URLS", ["https://example.com/known.txt"])
+    monkeypatch.setattr(F, "load_cf_networks", lambda: [])
+
+    def fake_collect():
+        return {"8.8.8.8", "9.9.9.9"}, {"requests": 1, "ips": 2}, F.load_netlas_state()
+
+    monkeypatch.setattr(F, "collect_netlas", fake_collect)
+    monkeypatch.setattr(F, "reverse_lookup",
+                        lambda ip: (ip, {"example.com"}, {"otx": 1, "ip138": 0}))
+    monkeypatch.setattr(F, "doh_a", lambda d: (d, ["1.1.1.1"]))
+
+    class Resp:
+        text = "8.8.8.8\n"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(F.session, "get", lambda *a, **k: Resp())
+    assert F.main() == 0
+    import json
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    st = report["stats"]
+    assert st["netlas_ips"] == 2 and st["fission_ips"] == 1 and st["seeds_used"] == 2
+    assert st["overlap"]["total"] == {"total": 3, "known": 1, "new": 2}
+    assert st["overlap"]["new_run"] == {"total": 3, "known": 1, "new": 2}
+    assert st["verify_sample"] == 1
+    sample = (tmp_path / "output" / "verify-sample.txt").read_text().split()
+    assert len(sample) == 1 and sample[0] in {"8.8.8.8", "9.9.9.9", "1.1.1.1"}
+    meta = json.loads((tmp_path / "output" / "ips-meta.json").read_text())
+    assert meta["1.1.1.1"]["source"] == "fission" and meta["8.8.8.8"]["source"] == "netlas"
+    assert st["healthy"] is True and st["empty_runs"] == 0
+
+
+def test_load_netlas_state_migrates_pending(tmp_path, monkeypatch):
+    import json
+    p = tmp_path / "st.json"
+    p.write_text(json.dumps({"query": F.NETLAS_QUERY, "queue": ["2.0.0.0/8", "bogus"],
+                             "cycles_done": 3,
+                             "pending": {"cidr": "1.0.0.0/8", "count": 5}}))
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    st = F.load_netlas_state()
+    assert st["queue"] == ["1.0.0.0/8", "2.0.0.0/8"]  # pending 放回队首，非法 CIDR 丢弃
+    assert st["pending"] is None and st["cycles_done"] == 3
 

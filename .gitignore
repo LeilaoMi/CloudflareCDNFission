@@ -3,5 +3,7 @@ output/*
 !output/ips.txt
 !output/netlas_state.json
 !output/report.json
+!output/ips-meta.json
+!output/verify-sample.txt
 __pycache__/
 .pytest_cache/

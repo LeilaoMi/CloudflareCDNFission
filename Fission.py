@@ -4,29 +4,38 @@
 #
 # 一轮流程：
 #   1. Netlas（可选，需 NETLAS_API_KEY）：按 IP 段切片下载“美国、server=cloudflare、443、403”的主机，
-#      进度存在 output/netlas_state.json，每轮只花 NETLAS_MAX_REQUESTS 次请求，几轮轮完一遍再从头开始
-#   2. 种子 = seeds.txt + secret FISSION_SEEDS + 本轮 Netlas 新 IP，按 /24 去重
-#   3. 反查同 IP 域名（AlienVault OTX passive DNS + ip138 + ipchaxun，取并集）
+#      进度存在 output/netlas_state.json，每轮只花 NETLAS_MAX_REQUESTS 次请求，几轮轮完一遍再从头开始；
+#      只下载不数数：返回满 200 条就对半切（切到 /26 为止，再满记截断不静默丢）
+#   2. 种子 = seeds.txt + secret FISSION_SEEDS + 本轮 Netlas 新 IP，不够 MAX_SEEDS 时用已入库 IP 自举补齐，
+#      按 /24 去重（每周期轮换取不同条）
+#   3. 反查同 IP 域名（AlienVault OTX passive DNS + ip138，取并集）
 #   4. DoH 解析回 IPv4
 #   5. 丢掉 Cloudflare 官方段和私网/保留地址
-#   6. 并进 output/ips.txt（一行一个 IP，累积去重），写 output/report.json
+#   6. 并进 output/ips.txt（一行一个 IP，累积去重），写 output/report.json；同时维护
+#      output/ips-meta.json（每条 IP 的首次/末次见到时间与来源）与 output/verify-sample.txt
+#      （本轮新增 IP 的抽样，供下游筛查）；有配置时算与已知源的重叠度；连续 3 轮空跑记为不健康
 #
 # 环境变量：
 #   NETLAS_API_KEY       Netlas key（可选）；不填就跳过 Netlas
 #   NETLAS_QUERY         Netlas 查询，默认见 NETLAS_DEFAULT_QUERY
-#   NETLAS_MAX_REQUESTS  本轮最多调多少次 Netlas API，默认 45（免费版约 50 次/天）
-#   MAX_SEEDS            每轮最多用多少个种子做裂变（/24 去重后），默认 200；0 表示不裂变
+#   NETLAS_MAX_REQUESTS  本轮最多调多少次 Netlas API，默认 15（Community 档每月约 2,500 search coins，
+#                        约 15 次/天可用满月；超了会 402，工作流连续 3 轮空跑会标红）
+#   MAX_SEEDS            每轮最多用多少个种子做裂变（/24 去重后），默认 200；0 表示不裂变（种子仍会写入输出）
 #   OTX_API_KEY          AlienVault OTX 免费 key（可选；不填很快会被 429 限流）
-#   OTX_TIMEOUT          OTX 单次请求超时秒数，默认 60
+#   OTX_TIMEOUT          OTX 单次请求超时秒数，默认 25
 #   OTX_BUDGET           本轮花在 OTX 上的总秒数上限，默认 1500
+#   OVERLAP_KNOWN_URLS   已知 IP 源的 URL，逗号分隔，默认是 generator 仓里已入库的中转快照；
+#                        为空则跳过重叠度计算
+#   VERIFY_SAMPLE_N      本轮新增 IP 里抽多少条写进 verify-sample.txt，默认 30；0 表示不抽样
 
 import concurrent.futures as cf
+import datetime
+import email.utils
 import ipaddress
 import json
 import os
+import random
 import re
-import datetime
-import email.utils
 import sys
 import threading
 import time
@@ -38,20 +47,63 @@ SEEDS_FILE = "seeds.txt"
 OUT_DIR = "output"
 IPS_FILE = f"{OUT_DIR}/ips.txt"
 NETLAS_STATE_FILE = f"{OUT_DIR}/netlas_state.json"
+META_FILE = f"{OUT_DIR}/ips-meta.json"
+SAMPLE_FILE = f"{OUT_DIR}/verify-sample.txt"
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def _env_int(name, default, minimum=None):
+    """读整数环境变量：非法回落默认值并记一行日志，低于下限钳到下限。"""
+    try:
+        v = int(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        log(f"环境变量 {name} 非法，回落默认值 {default}")
+        return default
+    if minimum is not None and v < minimum:
+        log(f"环境变量 {name}={v} 小于下限 {minimum}，按 {minimum} 计")
+        return minimum
+    return v
+
+
+def _env_float(name, default, minimum=None):
+    try:
+        v = float(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        log(f"环境变量 {name} 非法，回落默认值 {default}")
+        return default
+    if minimum is not None and v < minimum:
+        log(f"环境变量 {name}={v} 小于下限 {minimum}，按 {minimum} 计")
+        return minimum
+    return v
+
 
 NETLAS_API_KEY = os.environ.get("NETLAS_API_KEY", "").strip()
 NETLAS_DEFAULT_QUERY = ('http.headers.server:"cloudflare" AND port:443 AND http.status_code:403 '
                         'AND geo.country:US AND host_type:ip')
 NETLAS_QUERY = os.environ.get("NETLAS_QUERY", "").strip() or NETLAS_DEFAULT_QUERY
-NETLAS_MAX_REQUESTS = int(os.environ.get("NETLAS_MAX_REQUESTS", "45"))
+NETLAS_MAX_REQUESTS = _env_int("NETLAS_MAX_REQUESTS", 15, minimum=0)
 NETLAS_API = "https://app.netlas.io/api"
 NETLAS_PAGE = 200          # 免费版单次下载上限
-NETLAS_MIN_PREFIX = 24     # 切到 /24 还超就只拿前 200 条
-NETLAS_DEADLINE = float(os.environ.get("NETLAS_DEADLINE", "900"))  # Netlas 阶段最多花多少秒
-MAX_SEEDS = int(os.environ.get("MAX_SEEDS", "200"))
+NETLAS_MIN_PREFIX = 26     # 切到 /26 还满 200 条就记截断，不再静默丢尾部
+NETLAS_DEADLINE = _env_float("NETLAS_DEADLINE", 900, minimum=0)
+MAX_SEEDS = _env_int("MAX_SEEDS", 200, minimum=0)
 OTX_API_KEY = os.environ.get("OTX_API_KEY", "").strip()
-OTX_TIMEOUT = float(os.environ.get("OTX_TIMEOUT", "60"))
-OTX_BUDGET = float(os.environ.get("OTX_BUDGET", "1500"))
+OTX_TIMEOUT = _env_float("OTX_TIMEOUT", 25, minimum=1)
+OTX_BUDGET = _env_float("OTX_BUDGET", 1500, minimum=0)
+
+# 重叠度对照：generator 仓里已入库的中转快照（带日期的静态文件，稳定的公开 URL）。
+# 这只是“下游已知”的一个下限——实时池子在 KV 里不在 git 里；要换对照源改这个变量即可。
+DEFAULT_OVERLAP_URLS = [
+    "https://raw.githubusercontent.com/LeilaoMi/preferred-sub-generator/main/sources/relay/netlas/2026-11-25.txt",
+    "https://raw.githubusercontent.com/LeilaoMi/preferred-sub-generator/main/sources/relay/fofa/2026-11-12.txt",
+]
+OVERLAP_KNOWN_URLS = [u.strip() for u in
+                      os.environ.get("OVERLAP_KNOWN_URLS", ",".join(DEFAULT_OVERLAP_URLS)).split(",")
+                      if u.strip()]
+VERIFY_SAMPLE_N = _env_int("VERIFY_SAMPLE_N", 30, minimum=0)
 
 DOH_URL = "https://dns.google/resolve"
 CF_IPS_URL = "https://www.cloudflare.com/ips-v4/"
@@ -74,31 +126,34 @@ session.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
 
 # ---------- 工具 ----------
 
-def log(*a):
-    print(*a, flush=True)
+def extract_ips(text):
+    """从任意文本里抽 IPv4，保持首次出现顺序。"""
+    seen, out = set(), []
+    for ip in IPV4_RE.findall(text or ""):
+        if ip not in seen:
+            seen.add(ip)
+            out.append(ip)
+    return out
 
 
 def read_ips(path):
     """从任意文本（含 FOFA CSV）里抽 IPv4，保持首次出现顺序。"""
     if not os.path.exists(path):
         return []
-    seen, out = set(), []
     with open(path, encoding="utf-8", errors="ignore") as f:
-        for ip in IPV4_RE.findall(f.read()):
-            if ip not in seen:
-                seen.add(ip)
-                out.append(ip)
-    return out
+        return extract_ips(f.read())
 
 
-def dedupe_by_24(ips):
-    seen, out = set(), []
+def dedupe_by_24(ips, offset=0):
+    """每 /24 只留一条；offset 轮换取同一 /24 里的不同条（offset 取 cycles_done 时每周期换一条）。"""
+    groups, order = {}, []
     for ip in ips:
         key = ip.rsplit(".", 1)[0]
-        if key not in seen:
-            seen.add(key)
-            out.append(ip)
-    return out
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(ip)
+    return [groups[k][offset % len(groups[k])] for k in order]
 
 
 def is_public(ip):
@@ -114,8 +169,9 @@ def load_cf_networks():
         r = session.get(CF_IPS_URL, timeout=15)
         r.raise_for_status()
         nets = [ipaddress.ip_network(l.strip()) for l in r.text.splitlines() if l.strip()]
-        if nets:
+        if len(nets) >= len(CF_IPV4_FALLBACK):
             return nets
+        log(f"CF 段只拉到 {len(nets)} 条，少于内置清单 {len(CF_IPV4_FALLBACK)} 条，用内置清单")
     except Exception as e:
         log(f"CF 段拉取失败，用内置清单：{e}")
     return [ipaddress.ip_network(c) for c in CF_IPV4_FALLBACK]
@@ -142,7 +198,7 @@ class RateLimiter:
             self.last = time.monotonic()
 
 
-_limits = {"otx": RateLimiter(1.0), "ip138": RateLimiter(1.0), "ipchaxun": RateLimiter(1.0)}
+_limits = {"otx": RateLimiter(1.0), "ip138": RateLimiter(1.0)}
 
 
 def clean_domains(names):
@@ -226,6 +282,9 @@ def reverse_otx(ip):
             _otx_stop(f"HTTP {r.status_code}，要求等待 {int(wait)}s，超过剩余预算")
         with _otx_lock:
             _otx_state["cooldown_until"] = max(_otx_state["cooldown_until"], time.monotonic() + wait)
+    else:
+        # 4 次全是限流/网关错误：直接停用 OTX，别再拿预算去等第 5 次
+        _otx_stop("OTX 连续 4 次限流/网关错误")
     r.raise_for_status()
     rows = r.json().get("passive_dns", [])
     return clean_domains(x.get("hostname") for x in rows if x.get("record_type") in (None, "A"))
@@ -243,11 +302,7 @@ def reverse_ip138(ip):
     return _scrape("ip138", f"https://site.ip138.com/{ip}/", '//ul[@id="list"]/li/a')
 
 
-def reverse_ipchaxun(ip):
-    return _scrape("ipchaxun", f"https://ipchaxun.com/{ip}/", '//div[@id="J_domain"]/p/a')
-
-
-REVERSE_SOURCES = {"otx": reverse_otx, "ip138": reverse_ip138, "ipchaxun": reverse_ipchaxun}
+REVERSE_SOURCES = {"otx": reverse_otx, "ip138": reverse_ip138}
 
 
 def _run_source(name, fn, ip):
@@ -260,7 +315,7 @@ def _run_source(name, fn, ip):
 
 
 def reverse_lookup(ip):
-    """三个源并行查同一个种子（各自限速），结果取并集。"""
+    """两个源并行查同一个种子（各自限速），结果取并集。"""
     domains, stats = set(), {}
     with cf.ThreadPoolExecutor(len(REVERSE_SOURCES)) as ex:
         futs = [ex.submit(_run_source, n, fn, ip) for n, fn in REVERSE_SOURCES.items()]
@@ -274,7 +329,7 @@ def reverse_lookup(ip):
     return ip, domains, stats
 
 
-DOH_DEADLINE = float(os.environ.get("DOH_DEADLINE", "1200"))  # DoH 阶段最多花多少秒
+DOH_DEADLINE = _env_float("DOH_DEADLINE", 1200, minimum=0)  # DoH 阶段最多花多少秒
 _doh_stop = [float("inf")]
 
 
@@ -308,14 +363,29 @@ def split_cidr(cidr):
 
 
 def load_netlas_state():
+    st = {"query": NETLAS_QUERY, "queue": ["0.0.0.0/0"], "cycles_done": 0, "pending": None}
     try:
         with open(NETLAS_STATE_FILE, encoding="utf-8") as f:
-            st = json.load(f)
-        if st.get("query") == NETLAS_QUERY and isinstance(st.get("queue"), list):
-            return st
+            raw = json.load(f)
+        if raw.get("query") == NETLAS_QUERY and isinstance(raw.get("queue"), list):
+            st = raw
     except (OSError, ValueError):
         pass
-    return {"query": NETLAS_QUERY, "queue": ["0.0.0.0/0"], "cycles_done": 0, "pending": None}
+    # 兼容旧状态：pending 是上轮只数过没下完的切片，放回队首；非法 CIDR 丢弃，免得卡死在队首
+    if isinstance(st.get("pending"), dict) and st["pending"].get("cidr"):
+        cidr = st["pending"]["cidr"]
+        st["queue"] = [cidr] + [c for c in st["queue"] if c != cidr]
+    st["pending"] = None
+    queue = []
+    for c in st["queue"]:
+        try:
+            ipaddress.ip_network(c)
+            queue.append(c)
+        except ValueError:
+            log(f"Netlas 状态里丢弃非法 CIDR：{c}")
+    st["queue"] = queue or ["0.0.0.0/0"]
+    st["cycles_done"] = int(st.get("cycles_done") or 0)
+    return st
 
 
 def save_netlas_state(st):
@@ -330,54 +400,98 @@ def netlas_slice_query(cidr):
 
 
 def collect_netlas():
-    """按 IP 段切片：段内 <=200 条就整段下载，否则对半切再排队。
+    """按 IP 段切片：直接下载，返回满 200 条就对半切再排队（切到 /26 为止）。
 
-    返回 (本轮 IPv4 集合, 统计, 新状态)。状态由调用方在结果写盘后保存。
-    已数过但没来得及下载的切片记在 pending，下轮直接下载。
+    不调 count 接口：一次下载即知切片是否满，省一半请求，也不再有“数过没下完”的
+    pending 状态。返回 (本轮 IPv4 集合, 统计, 新状态)。状态由调用方在结果写盘后保存。
     """
     if not NETLAS_API_KEY or NETLAS_MAX_REQUESTS <= 0:
         return set(), {"skipped": True}, None
     st = load_netlas_state()
-    st.setdefault("pending", None)
     got, used = set(), 0
-    stats = {"count_calls": 0, "downloads": 0, "slices_done": 0}
+    stats = {"downloads": 0, "slices_done": 0, "truncated_slices": 0}
     stop_at = time.monotonic() + NETLAS_DEADLINE
     while used < NETLAS_MAX_REQUESTS and time.monotonic() < stop_at:
         try:
-            if st["pending"]:
-                cidr, n = st["pending"]["cidr"], st["pending"]["count"]
-                body = {"q": netlas_slice_query(cidr), "fields": ["ip"], "source_type": "include",
-                        "size": NETLAS_PAGE, "type": "json", "indices": ""}
-                rows = _netlas("POST", "/responses/download/", json=body)
-                used += 1
-                stats["downloads"] += 1
-                got |= {r.get("data", {}).get("ip") for r in rows} - {None}
-                st["pending"] = None
-                stats["slices_done"] += 1
-                continue
             if not st["queue"]:
                 st["queue"] = ["0.0.0.0/0"]
                 st["cycles_done"] = st.get("cycles_done", 0) + 1
                 break
             cidr = st["queue"][0]
-            n = _netlas("GET", "/responses_count/", params={"q": netlas_slice_query(cidr)})["count"]
+            prefixlen = ipaddress.ip_network(cidr).prefixlen
+            body = {"q": netlas_slice_query(cidr), "fields": ["ip"], "source_type": "include",
+                    "size": NETLAS_PAGE, "type": "json", "indices": ""}
+            rows = _netlas("POST", "/responses/download/", json=body)
             used += 1
-            stats["count_calls"] += 1
-            st["queue"].pop(0)
-            if n > NETLAS_PAGE and ipaddress.ip_network(cidr).prefixlen < NETLAS_MIN_PREFIX:
-                st["queue"] = split_cidr(cidr) + st["queue"]
-            elif n:
-                st["pending"] = {"cidr": cidr, "count": n}
+            stats["downloads"] += 1
+            st["queue"].pop(0)  # 下载成功后才出队；抛错时切片留在队首，下轮重试
+            got |= {r.get("data", {}).get("ip") for r in rows} - {None}
+            if len(rows) >= NETLAS_PAGE:
+                if prefixlen < NETLAS_MIN_PREFIX:
+                    st["queue"] = split_cidr(cidr) + st["queue"]
+                else:
+                    stats["truncated_slices"] += 1
+                    log(f"Netlas 切片 {cidr} 已满 {NETLAS_PAGE} 条且不可再分，尾部截断")
             else:
                 stats["slices_done"] += 1
         except Exception as e:
             log(f"Netlas 停止：{e}")
             stats["error"] = str(e)[:200]
             break
-    stats.update(requests=used, ips=len(got), queue_left=len(st["queue"]) + bool(st["pending"]),
+    stats.update(requests=used, ips=len(got), queue_left=len(st["queue"]),
                  cycles_done=st.get("cycles_done", 0))
     log(f"Netlas：{stats}")
     return {ip for ip in got if IPV4_RE.fullmatch(ip)}, stats, st
+
+
+# ---------- 产出附属：来源、重叠度、抽样 ----------
+
+def load_meta():
+    """ips-meta.json：{ip: {first_seen, last_seen, source}}；无文件或损坏从空开始。"""
+    try:
+        with open(META_FILE, encoding="utf-8") as f:
+            m = json.load(f)
+        if isinstance(m, dict):
+            return m
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_meta(meta):
+    tmp = META_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1, sort_keys=True)
+    os.replace(tmp, META_FILE)
+
+
+def load_known_ips(urls):
+    """从已知源 URL 拉 IP 集合；单个源失败只记日志并跳过，不让整轮失败。"""
+    known, loaded = set(), []
+    for url in urls:
+        try:
+            r = session.get(url, timeout=15)
+            r.raise_for_status()
+            known |= set(extract_ips(r.text))
+            loaded.append(url)
+        except Exception as e:
+            log(f"Overlap 源拉取失败，跳过：{url}：{e}")
+    return known, loaded
+
+
+def overlap_stats(ips, known):
+    ips, known = set(ips), set(known)
+    return {"total": len(ips), "known": len(ips & known), "new": len(ips - known)}
+
+
+def pick_verify_sample(new_ips, n, seed):
+    """从本轮新增 IP 里确定性抽样（同日同结果），供下游筛查；n<=0 或无新增返回空。"""
+    if n <= 0 or not new_ips:
+        return []
+    rng = random.Random(seed)
+    pool = sorted(new_ips)
+    rng.shuffle(pool)
+    return sorted(pool[:n])
 
 
 # ---------- 主流程 ----------
@@ -385,6 +499,8 @@ def collect_netlas():
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     cf_nets = load_cf_networks()
+    today = datetime.date.today()
+    today_s = today.isoformat()
 
     def keep(ip):
         return is_public(ip) and not in_networks(ip, cf_nets)
@@ -393,10 +509,20 @@ def main():
     netlas_ips, netlas_stats, netlas_state = collect_netlas()
     netlas_ips = {ip for ip in netlas_ips if keep(ip)}
 
-    # 2. 种子
+    # 2. 种子：seeds.txt + 本轮 Netlas 新 IP；不够 MAX_SEEDS 时用已入库 IP 自举补齐，
+    #    裂变不依赖 Netlas 也能跑；按 /24 去重，每周期轮换取同一 /24 里的不同条
+    cycles = netlas_state.get("cycles_done", 0) if isinstance(netlas_state, dict) else 0
     seeds_all = [ip for ip in read_ips(SEEDS_FILE) + sorted(netlas_ips) if is_public(ip)]
+    seeds_bootstrapped = 0
+    if MAX_SEEDS > 0 and len(seeds_all) < MAX_SEEDS:
+        old_ips = [ip for ip in read_ips(IPS_FILE) if is_public(ip)]
+        seen = set(seeds_all)
+        extra = [ip for ip in old_ips if ip not in seen]
+        extra = dedupe_by_24(extra, offset=cycles)[:MAX_SEEDS - len(seeds_all)]
+        seeds_all += extra
+        seeds_bootstrapped = len(extra)
     seeds = dedupe_by_24(seeds_all)[:MAX_SEEDS] if MAX_SEEDS > 0 else []
-    log(f"种子 {len(seeds_all)}，按 /24 去重后裂变 {len(seeds)}")
+    log(f"种子 {len(seeds_all)}（其中自举 {seeds_bootstrapped}），按 /24 去重后裂变 {len(seeds)}")
 
     # 3. 反查 + 4. DoH 解析
     domains, per_seed, fission_ips = set(), {}, set()
@@ -414,15 +540,62 @@ def main():
     # 5. 合并输出（累积去重）
     old = {ip for ip in read_ips(IPS_FILE) if keep(ip)}
     found = netlas_ips | fission_ips | {ip for ip in seeds_all if keep(ip)}
+    new_ips = found - old
     merged = sorted(old | found, key=ipaddress.ip_address)
     tmp = IPS_FILE + ".tmp"
     with open(tmp, "w") as f:
         f.write("\n".join(merged) + ("\n" if merged else ""))
     os.replace(tmp, IPS_FILE)
+
+    # 6. 附属产出：ips-meta（首次/末次见到时间与来源）、空跑计数、重叠度、抽样
+    meta = load_meta()
+    seeds_set = set(seeds_all)
+    for ip in merged:
+        if ip in meta:
+            meta[ip]["last_seen"] = today_s
+        else:
+            source = ("netlas" if ip in netlas_ips else
+                      "fission" if ip in fission_ips else
+                      "seed" if ip in seeds_set else "unknown")
+            meta[ip] = {"first_seen": today_s, "last_seen": today_s, "source": source}
+    save_meta(meta)
+    cutoff = (today - datetime.timedelta(days=30)).isoformat()
+    meta_stale_30d = 0
+    for entry in meta.values():
+        try:
+            stale = datetime.date.fromisoformat(entry.get("last_seen", "")) < datetime.date.fromisoformat(cutoff)
+        except ValueError:
+            stale = True
+        meta_stale_30d += stale
+
+    empty = len(new_ips) == 0 and len(netlas_ips) == 0 and len(fission_ips) == 0
+    empty_runs = 0
+    if isinstance(netlas_state, dict):
+        empty_runs = (netlas_state.get("empty_runs", 0) + 1) if empty else 0
+        netlas_state["empty_runs"] = empty_runs
     save_netlas_state(netlas_state)  # 结果落盘后再推进 Netlas 进度
-    stats = {"netlas": netlas_stats, "seeds_used": len(seeds), "domains": len(domains),
+
+    if not OVERLAP_KNOWN_URLS:
+        overlap = {"skipped": True, "reason": "未配置对照源"}
+    else:
+        known, loaded = load_known_ips(OVERLAP_KNOWN_URLS)
+        if not loaded:
+            overlap = {"skipped": True, "reason": "对照源全部拉取失败"}
+        else:
+            overlap = {"total": overlap_stats(merged, known),
+                       "new_run": overlap_stats(new_ips, known), "sources": loaded}
+
+    sample = pick_verify_sample(new_ips, VERIFY_SAMPLE_N, seed=today_s)
+    with open(SAMPLE_FILE, "w") as f:
+        f.write("\n".join(sample) + ("\n" if sample else ""))
+
+    stats = {"netlas": netlas_stats, "seeds_used": len(seeds),
+             "seeds_bootstrapped": seeds_bootstrapped, "domains": len(domains),
              "netlas_ips": len(netlas_ips), "fission_ips": len(fission_ips),
-             "new_this_run": len(found - old), "total": len(merged)}
+             "new_this_run": len(new_ips), "total": len(merged),
+             "empty_runs": empty_runs, "healthy": not empty,
+             "meta_total": len(meta), "meta_stale_30d": meta_stale_30d,
+             "overlap": overlap, "verify_sample": len(sample)}
     with open(f"{OUT_DIR}/report.json", "w") as f:
         json.dump({"stats": stats, "per_seed": per_seed}, f, ensure_ascii=False, indent=1)
     log(f"完成：{stats}")

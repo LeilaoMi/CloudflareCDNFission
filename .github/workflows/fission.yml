@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       max_seeds:
-        description: "最多用多少个种子做裂变（/24 去重后，0 = 只跑 Netlas）"
+        description: "最多用多少个种子做裂变（/24 去重后，0 = 不裂变，种子仍会写入输出）"
         required: false
         default: "200"
 
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   fission:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: write
     steps:
@@ -48,7 +48,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in output/ips.txt output/netlas_state.json output/report.json; do
+          for f in output/ips.txt output/netlas_state.json output/report.json output/ips-meta.json output/verify-sample.txt; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if git diff --cached --quiet; then echo "无变化"; exit 0; fi
@@ -58,7 +58,7 @@ jobs:
             if git push; then exit 0; fi
             if ! git pull --rebase; then
               # 冲突：合并两侧 ips.txt（并集、去重、排序），其余文件取本轮结果
-              if git diff --name-only --diff-filter=U | grep -qvE '^output/(ips\.txt|report\.json|netlas_state\.json)$'; then git rebase --abort; exit 1; fi
+              if git diff --name-only --diff-filter=U | grep -qvE '^output/(ips\.txt|report\.json|netlas_state\.json|ips-meta\.json|verify-sample\.txt)$'; then git rebase --abort; exit 1; fi
               if git diff --name-only --diff-filter=U | grep -qx 'output/ips.txt'; then
                 set -o pipefail
                 git show :2:output/ips.txt > /tmp/a.txt 2>/dev/null || : > /tmp/a.txt
@@ -67,9 +67,22 @@ jobs:
                 if [ ! -s /tmp/m.txt ]; then git rebase --abort; exit 1; fi
                 cp /tmp/m.txt output/ips.txt
               fi
-              for f in output/report.json output/netlas_state.json; do git checkout --theirs -- "$f" 2>/dev/null || true; done
+              for f in output/report.json output/netlas_state.json output/ips-meta.json output/verify-sample.txt; do git checkout --theirs -- "$f" 2>/dev/null || true; done
               git add output
               GIT_EDITOR=true git rebase --continue || { git rebase --abort; exit 1; }
             fi
           done
           exit 1
+      - name: Check empty runs
+        # 空跑计数已随上一步提交入库；连续 3 轮空跑（Netlas 无产出且无种子）让本轮标红，别再静默绿
+        run: |
+          python - <<'PY'
+          import json, os
+          path = "output/netlas_state.json"
+          n = 0
+          if os.path.exists(path):
+              n = json.load(open(path)).get("empty_runs", 0)
+          print(f"empty_runs={n}")
+          if n >= 3:
+              raise SystemExit("连续 3 轮空跑：Netlas 无产出且无种子，见 report.json 的 healthy/empty_runs")
+          PY
