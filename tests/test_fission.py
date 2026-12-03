@@ -437,6 +437,77 @@ def test_overlap_urls_env(monkeypatch):
     assert F._overlap_urls() == ["https://a.example/x.txt", "https://b.example/y.txt"]
 
 
+def test_collect_netlas_stats_count_attempts_and_filtered_ips(tmp_path, monkeypatch):
+    # fresh-eyes F4：requests 计尝试次数（失败的调用也算），ips 计过滤后的 IPv4 数
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
+    calls = []
+
+    def fake(method, path, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            # 满 200 条才拆分、队里才有下一片，第二调才会发生
+            return [{"data": {"ip": "64.1.2.3"}}] * 199 + [{"data": {"ip": "not-an-ip"}}]
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(F, "_netlas", fake)
+    ips, st, state = F.collect_netlas()
+    assert ips == {"64.1.2.3"}
+    assert st["requests"] == 2 and st["downloads"] == 1 and st["ips"] == 1
+
+
+def test_save_netlas_state_round_trip(tmp_path, monkeypatch):
+    # fresh-eyes F5：状态文件改原子写（tmp + os.replace），写完可读回、不残留 tmp
+    import os
+    p = tmp_path / "st.json"
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    F.save_netlas_state({"query": F.NETLAS_QUERY, "queue": ["1.0.0.0/8"],
+                         "cycles_done": 2, "empty_runs": 1})
+    assert F.load_netlas_state()["queue"] == ["1.0.0.0/8"]
+    assert not os.path.exists(str(p) + ".tmp")
+
+
+def test_main_meta_prunes_orphans(tmp_path, monkeypatch):
+    # fresh-eyes F1：IP 因 CF 段覆盖掉出列表时，meta 里的孤儿条目随列表清理，
+    # 否则 meta_total 会超过 total、陈旧计数会把已出局的 IP 算进去
+    import datetime
+    import ipaddress
+    import json
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 0)
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "")
+    monkeypatch.setattr(F, "load_cf_networks",
+                        lambda: [ipaddress.ip_network("1.2.3.0/24")])
+    (tmp_path / "output").mkdir()
+    today = datetime.date.today().isoformat()
+    (tmp_path / "output" / "ips.txt").write_text("1.2.3.4\n")
+    (tmp_path / "output" / "ips-meta.json").write_text(json.dumps({
+        "1.2.3.4": {"first_seen": today, "last_seen": today, "source": "seed"},
+    }))
+    assert F.main() == 0
+    assert F.read_ips(str(tmp_path / "output" / "ips.txt")) == []
+    meta = json.loads((tmp_path / "output" / "ips-meta.json").read_text())
+    assert meta == {}
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["meta_total"] == 0 and report["stats"]["meta_stale_30d"] == 0
+
+
+def test_main_empty_runs_string_coerced(tmp_path, monkeypatch):
+    # fresh-eyes F2：状态文件里 empty_runs 是字符串时不崩，按 0 计（与 cycles_done 同款守卫）
+    import json
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 0)
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "")
+    (tmp_path / "output").mkdir()
+    (tmp_path / "output" / "netlas_state.json").write_text(json.dumps({
+        "query": F.NETLAS_QUERY, "queue": ["0.0.0.0/0"], "cycles_done": 0,
+        "empty_runs": "x"}))
+    assert F.main() == 0
+    report = json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["empty_runs"] == 1
+
+
 def test_load_netlas_state_migrates_pending(tmp_path, monkeypatch):
     import json
     p = tmp_path / "st.json"

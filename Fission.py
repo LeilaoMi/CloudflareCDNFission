@@ -189,6 +189,8 @@ def load_cf_networks():
         r = session.get(CF_IPS_URL, timeout=15)
         r.raise_for_status()
         nets = [ipaddress.ip_network(l.strip()) for l in r.text.splitlines() if l.strip()]
+        # 只按条数校验：恰好在行边界截断且仍 ≥15 条时无法察觉，属已知限制
+        #（内容无更稳的校验锚点，不编启发式规则凑数）
         if len(nets) >= len(CF_IPV4_FALLBACK):
             return nets
         log(f"CF 段只拉到 {len(nets)} 条，少于内置清单 {len(CF_IPV4_FALLBACK)} 条，用内置清单")
@@ -414,8 +416,10 @@ def load_netlas_state():
 def save_netlas_state(st):
     if st is None:
         return
-    with open(NETLAS_STATE_FILE, "w", encoding="utf-8") as f:
+    tmp = NETLAS_STATE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, NETLAS_STATE_FILE)
 
 
 def netlas_slice_query(cidr):
@@ -444,8 +448,8 @@ def collect_netlas():
             prefixlen = ipaddress.ip_network(cidr).prefixlen
             body = {"q": netlas_slice_query(cidr), "fields": ["ip"], "source_type": "include",
                     "size": NETLAS_PAGE, "type": "json", "indices": ""}
+            used += 1  # requests 计尝试次数：失败的调用也算一次请求
             rows = _netlas("POST", "/responses/download/", json=body)
-            used += 1
             stats["downloads"] += 1
             st["queue"].pop(0)  # 下载成功后才出队；抛错时切片留在队首，下轮重试
             got |= {r.get("data", {}).get("ip") for r in rows} - {None}
@@ -461,10 +465,11 @@ def collect_netlas():
             log(f"Netlas 停止：{e}")
             stats["error"] = str(e)[:200]
             break
-    stats.update(requests=used, ips=len(got), queue_left=len(st["queue"]),
+    filtered = {ip for ip in got if IPV4_RE.fullmatch(ip)}
+    stats.update(requests=used, ips=len(filtered), queue_left=len(st["queue"]),
                  cycles_done=st.get("cycles_done", 0))
     log(f"Netlas：{stats}")
-    return {ip for ip in got if IPV4_RE.fullmatch(ip)}, stats, st
+    return filtered, stats, st
 
 
 # ---------- 产出附属：来源、重叠度、抽样 ----------
@@ -602,6 +607,12 @@ def main():
                       "fission" if ip in fission_ips else
                       "seed" if ip in seeds_set else "unknown")
             meta[ip] = {"first_seen": today_s, "last_seen": today_s, "source": source}
+    # 已不在列表里的条目随列表清理：否则 meta_total 会超过 total，
+    # 陈旧计数会把已出局的 IP 也算进去（“陈旧只标记不删除”指仍在列表里的）
+    merged_set = set(merged)
+    for ip in list(meta):
+        if ip not in merged_set:
+            del meta[ip]
     save_meta(meta)
     cutoff = (today - datetime.timedelta(days=30)).isoformat()
     meta_stale_30d = 0
@@ -618,7 +629,11 @@ def main():
     # 空跑计数与 Netlas 尝试分开记：Netlas 被跳过（无 key 或配额 0）时也一样记账，
     # 否则计数会在 key 拔掉后卡在旧值，report 与工作流检查步互相矛盾
     book = netlas_state if isinstance(netlas_state, dict) else load_netlas_state()
-    empty_runs = (book.get("empty_runs", 0) + 1) if empty else 0
+    try:
+        empty_runs = int(book.get("empty_runs") or 0)
+    except (TypeError, ValueError):
+        empty_runs = 0
+    empty_runs = (empty_runs + 1) if empty else 0
     book["empty_runs"] = empty_runs
     save_netlas_state(book)  # 结果落盘后再推进 Netlas 进度
 

@@ -13,7 +13,7 @@
 | `output/ips.txt` | 一行一个 IPv4，累积去重，已剔除 Cloudflare 官方段和私网地址 |
 | `output/report.json` | 本轮各来源的数量、健康状态与重叠度 |
 | `output/netlas_state.json` | Netlas 切片进度与连续空跑计数 |
-| `output/ips-meta.json` | 每条 IP 的首次/末次见到时间与来源（`netlas` / `fission` / `seed` / `unknown`），陈旧只标记不删除；末次见到时间只在真实再次发现（Netlas 下载或裂变解析到）时更新，仅保留不刷新 |
+| `output/ips-meta.json` | 每条 IP 的首次/末次见到时间与来源（`netlas` / `fission` / `seed` / `unknown`），陈旧只标记不删除；末次见到时间只在真实再次发现（Netlas 下载或裂变解析到）时更新，仅保留不刷新；已不在列表里的条目随列表清理 |
 | `output/verify-sample.txt` | 本轮新增 IP 的抽样记录（默认 30 条，同日同结果） |
 
 直接引用：`https://raw.githubusercontent.com/LeilaoMi/CloudflareCDNFission/main/output/ips.txt`
