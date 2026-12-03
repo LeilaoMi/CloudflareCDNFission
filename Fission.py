@@ -33,10 +33,10 @@
 import concurrent.futures as cf
 import datetime
 import email.utils
+import hashlib
 import ipaddress
 import json
 import os
-import random
 import re
 import sys
 import threading
@@ -500,13 +500,15 @@ def overlap_stats(ips, known):
 
 
 def pick_verify_sample(new_ips, n, seed):
-    """从本轮新增 IP 里确定性抽样（同日同结果），供下游筛查；n<=0 或无新增返回空。"""
+    """从本轮新增 IP 里确定性抽样（同日同结果），供下游筛查；n<=0 或无新增返回空。
+
+    不用 random：按 (seed, IP) 的 SHA-256 排序取前 n 条——确定性、可复现，
+    抽样对象是公开 IP、种子是公开日期，本来就不需要随机数。
+    """
     if n <= 0 or not new_ips:
         return []
-    rng = random.Random(seed)
-    pool = sorted(new_ips)
-    rng.shuffle(pool)
-    return sorted(pool[:n])
+    keyed = sorted(new_ips, key=lambda ip: hashlib.sha256(f"{seed}:{ip}".encode()).hexdigest())
+    return sorted(keyed[:n])
 
 
 # ---------- 主流程 ----------
