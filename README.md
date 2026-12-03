@@ -33,7 +33,7 @@
 - Secret `OTX_API_KEY`（推荐）：otx.alienvault.com 免费注册；不填很快会被 429 限流。
 - Secret `FISSION_SEEDS`（可选，仅 Actions）：额外种子。注意：种子本身也会写进公开的 `output/ips.txt`，只填可以公开的地址。
 - Variable `NETLAS_QUERY`（可选）：换查询语句（换了会从头切片）。
-- Variable `OVERLAP_KNOWN_URLS`（可选）：重叠度对照源，逗号分隔的 URL 列表；默认是 generator 仓里已入库的中转快照（2026-11-25 的 Netlas 快照与 2026-11-12 的 FOFA 快照）。对照的是“下游已知”的一个下限——实时池子在 KV 里不在 git 里；要换对照源改这个变量，为空则跳过重叠度计算。
+- Variable `OVERLAP_KNOWN_URLS`（可选）：重叠度对照源，逗号分隔的 URL 列表；默认是 generator 除 fission 外的四个 relay 源（zip、countrymerge、NiREvil、cmliu-dns，实时拉取）。要换对照源改这个变量，为空则跳过重叠度计算。
 
 ## 本地运行
 
@@ -63,9 +63,9 @@ NETLAS_API_KEY=... OTX_API_KEY=... python Fission.py
 
 ## 价值验证：这个列表到底新增了多少
 
-`report.json` 的 `overlap` 字段每轮报告两组数：全量列表里有多少已在对照源里（`total`），以及本轮新增里有多少是新的（`new_run`）。对照源默认是 generator 已入库的中转快照——如果 `new_run.new` 长期接近 0，说明裂变只是在重复下游已有的东西。
+`report.json` 的 `overlap` 字段每轮报告两组数：全量列表里有多少已在对照源里（`total`），以及本轮新增里有多少是新的（`new_run`）。对照源默认是 generator 除 fission 外的 relay 源——generator 已经直接拉本仓的 `output/ips.txt`（`relay-us-fission`），所以拿 fission 自己当对照没有意义；看的是 fission 相对别的源的新增。如果 `new_run.new` 长期接近 0，说明裂变只是在重复别的源已有的东西。注意对照的是各源的原始列表（没做 generator 那边的美国 + 443 过滤），`known` 是上界。
 
-`verify-sample.txt` 是本轮新增的抽样。建议每周取一次，拿去走 generator 的美国初筛 + 国内三网实测（别全量跑，耗额度；抽样 30 条就够看趋势）。“验证过的新增可用 IP”这个数，才是这个项目值不值得留的答案。
+`verify-sample.txt` 是本轮新增的抽样，只是一份“本轮新出了哪些”的记录，不用手动拿去筛：generator 每 6 小时自动做美国初筛、每 2 小时自动做国内三网实测，`output/ips.txt` 里的新 IP 本来就会被它筛一遍。“验证过的新增可用 IP”这个数，看 generator 那边的结果就行。
 
 ## 边界
 

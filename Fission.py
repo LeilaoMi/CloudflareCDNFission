@@ -26,8 +26,8 @@
 #   OTX_API_KEY          AlienVault OTX 免费 key（可选；不填很快会被 429 限流）
 #   OTX_TIMEOUT          OTX 单次请求超时秒数，默认 25
 #   OTX_BUDGET           本轮花在 OTX 上的总秒数上限，默认 1500
-#   OVERLAP_KNOWN_URLS   已知 IP 源的 URL，逗号分隔，默认是 generator 仓里已入库的中转快照；
-#                        为空则跳过重叠度计算
+#   OVERLAP_KNOWN_URLS   已知 IP 源的 URL，逗号分隔，默认是 generator 除 fission 外的 relay 源
+#                        （实时拉取）；为空则跳过重叠度计算
 #   VERIFY_SAMPLE_N      本轮新增 IP 里抽多少条写进 verify-sample.txt，默认 30；0 表示不抽样
 
 import concurrent.futures as cf
@@ -96,11 +96,15 @@ OTX_API_KEY = os.environ.get("OTX_API_KEY", "").strip()
 OTX_TIMEOUT = _env_float("OTX_TIMEOUT", 25, minimum=1)
 OTX_BUDGET = _env_float("OTX_BUDGET", 1500, minimum=0)
 
-# 重叠度对照：generator 仓里已入库的中转快照（带日期的静态文件，稳定的公开 URL）。
-# 这只是“下游已知”的一个下限——实时池子在 KV 里不在 git 里；要换对照源改这个变量即可。
+# 重叠度对照：generator 除 fission 外的 relay 源（实时拉取的原始列表）。
+# generator 已通过 relay-us-fission 直接拉本仓 output/ips.txt，所以对照源里不含 fission
+# 自己——否则拿自己跟自己比，永远 100% 已知。注意对照的是原始列表，未做 generator
+# 那边的美国 + 443 过滤，known 是上界；要换对照源改 OVERLAP_KNOWN_URLS 即可。
 DEFAULT_OVERLAP_URLS = [
-    "https://raw.githubusercontent.com/LeilaoMi/preferred-sub-generator/main/sources/relay/netlas/2026-11-25.txt",
-    "https://raw.githubusercontent.com/LeilaoMi/preferred-sub-generator/main/sources/relay/fofa/2026-11-12.txt",
+    "https://zip.cm.edu.kg/all.txt",
+    "https://countrymerge.pages.dev/all.txt",
+    "https://raw.githubusercontent.com/NiREvil/vless/main/sub/country_proxies/US.txt",
+    "https://dns.google/resolve?name=ProxyIP.US.CMLiussss.net&type=A",
 ]
 OVERLAP_KNOWN_URLS = [u.strip() for u in
                       os.environ.get("OVERLAP_KNOWN_URLS", ",".join(DEFAULT_OVERLAP_URLS)).split(",")

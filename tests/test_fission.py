@@ -267,6 +267,14 @@ def test_load_meta_drops_corrupt_entries(tmp_path, monkeypatch):
     assert list(F.load_meta()) == ["1.2.3.4"]
 
 
+def test_default_overlap_urls_exclude_fission_itself():
+    # 对照源里不许含 fission 自己：generator 已直接拉本仓 output/ips.txt，
+    # 拿自己当对照永远 100% 已知（2026-12-04 用 dated 快照犯过这个错）
+    assert F.DEFAULT_OVERLAP_URLS
+    assert all(u.startswith("https://") for u in F.DEFAULT_OVERLAP_URLS)
+    assert all("CloudflareCDNFission" not in u for u in F.DEFAULT_OVERLAP_URLS)
+
+
 def test_overlap_stats_and_load(monkeypatch):
     assert F.overlap_stats(["1.1.1.1", "2.2.2.2"], {"1.1.1.1"}) == {"total": 2, "known": 1, "new": 1}
 
