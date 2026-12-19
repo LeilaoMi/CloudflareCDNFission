@@ -9,5 +9,8 @@
  ],
  "cycles_done": 0,
  "pending": null,
- "empty_runs": 0
+ "empty_runs": 0,
+ "netlas_usage_month": "2026-12",
+ "netlas_usage_requests": 1,
+ "last_netlas_date": "2026-12-19"
 }
