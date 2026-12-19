@@ -12,5 +12,12 @@
  "empty_runs": 0,
  "netlas_usage_month": "2026-12",
  "netlas_usage_requests": 1,
- "last_netlas_date": "2026-12-19"
+ "last_netlas_date": "2026-12-19",
+ "netlas_error_runs": 1,
+ "run_history": [
+  {
+   "domains": 3910,
+   "fission_ips": 992
+  }
+ ]
 }
