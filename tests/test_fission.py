@@ -52,6 +52,8 @@ def test_retry_after_seconds_and_http_date():
     now = datetime.datetime(2026, 11, 25, 0, 0, 0, tzinfo=datetime.timezone.utc)
     assert F.retry_after_seconds("600") == 600.0
     assert F.retry_after_seconds("Wed, 25 Nov 2026 00:10:00 GMT", now=now) == 600.0
+    # 无时区日期按 UTC 解析（Pickle M8：改成 +03:00 时旧测试只喂 GMT 仍全绿）
+    assert F.retry_after_seconds("Wed, 25 Nov 2026 00:10:00", now=now) == 600.0
     assert F.retry_after_seconds("nonsense") is None
     assert F.retry_after_seconds(None) is None
 
@@ -207,6 +209,7 @@ def test_main_max_seeds_zero_merges_seeds(tmp_path, monkeypatch):
     assert report["stats"]["seeds_used"] == 0 and report["stats"]["new_this_run"] == 2
     meta = json.loads((tmp_path / "output" / "ips-meta.json").read_text())
     assert meta["1.2.3.4"]["source"] == "seed" and len(meta) == 2
+    assert meta["1.2.3.4"]["last_observed"] is None  # seed 建档不是真实观测
 
 
 def test_main_self_seeds_when_netlas_empty(tmp_path, monkeypatch):
@@ -357,6 +360,9 @@ def test_main_full_run_writes_sample_and_overlap(tmp_path, monkeypatch):
     assert len(sample) == 1 and sample[0] in {"8.8.8.8", "9.9.9.9", "1.1.1.1"}
     meta = json.loads((tmp_path / "output" / "ips-meta.json").read_text())
     assert meta["1.1.1.1"]["source"] == "fission" and meta["8.8.8.8"]["source"] == "netlas"
+    import datetime as _dt
+    assert meta["1.1.1.1"]["last_observed"] == _dt.date.today().isoformat()
+    assert meta["8.8.8.8"]["last_observed"] == _dt.date.today().isoformat()
     assert st["healthy"] is True and st["empty_runs"] == 0
 
 
@@ -442,6 +448,9 @@ def test_main_last_seen_only_on_rediscovery(tmp_path, monkeypatch):
     meta = json.loads((tmp_path / "output" / "ips-meta.json").read_text())
     assert meta["1.2.3.4"]["last_seen"] == old_s  # 只保留，没重新发现
     assert meta["9.9.9.9"]["last_seen"] == today.isoformat()  # 本轮又下载到
+    # 存量 seed 条目的 last_seen 是可信观测（无回填标记、非统一建档日），物化为 last_observed
+    assert meta["1.2.3.4"]["last_observed"] == old_s
+    assert meta["9.9.9.9"]["last_observed"] == today.isoformat()
     report = json.loads((tmp_path / "output" / "report.json").read_text())
     assert report["stats"]["meta_stale_30d"] == 1
 
@@ -926,19 +935,28 @@ def test_main_cliff_alert_on_output_drop(tmp_path, monkeypatch):
     assert report["stats"]["healthy"] is False
 
 
-def test_main_meta_backfilled_distinguished(tmp_path, monkeypatch):
-    # 回填条目（source=unknown）单独报数、不进陈旧计数；真实再发现后清标记并刷新 last_seen
+def test_main_meta_no_observation_distinguished(tmp_path, monkeypatch):
+    # Instinct 高项：建档来源与末次观测分开。统一建档日的 unknown/seed 条目没有
+    # 可信观测（单列 meta_no_observation、不进陈旧分母）；旧 backfilled 标记但
+    # last_seen 晚于建档日的条目有真实再发现证据，按 last_seen 算陈旧；unknown
+    # 条目真实再发现后 source（建档来源）不变、last_observed 写实，下一轮没发现
+    # 也不能靠 source=unknown 翻回“无观测”（旧口径的翻转 bug）。
     _stub_main_env(monkeypatch, tmp_path)
     monkeypatch.setattr(F, "MAX_SEEDS", 0)
     import datetime as _dt
     import json as _json
     (tmp_path / "output").mkdir()
     today = _dt.date.today()
-    old_s = (today - _dt.timedelta(days=40)).isoformat()
-    (tmp_path / "output" / "ips.txt").write_text("1.2.3.4\n9.9.9.9\n")
+    archive_s = F.META_ARCHIVE_DATE  # 2026-12-05 统一建档日
+    first_50 = (today - _dt.timedelta(days=50)).isoformat()
+    last_40 = (today - _dt.timedelta(days=40)).isoformat()
+    (tmp_path / "output" / "ips.txt").write_text("1.2.3.4\n9.9.9.9\n5.6.7.8\n2.2.2.2\n")
     (tmp_path / "output" / "ips-meta.json").write_text(_json.dumps({
-        "1.2.3.4": {"first_seen": old_s, "last_seen": old_s, "source": "unknown"},
-        "9.9.9.9": {"first_seen": old_s, "last_seen": old_s, "source": "unknown"},
+        "1.2.3.4": {"first_seen": archive_s, "last_seen": archive_s, "source": "unknown"},
+        "9.9.9.9": {"first_seen": archive_s, "last_seen": archive_s, "source": "unknown"},
+        "5.6.7.8": {"first_seen": archive_s, "last_seen": archive_s, "source": "seed"},
+        "2.2.2.2": {"first_seen": first_50, "last_seen": last_40, "source": "unknown",
+                    "backfilled": True},
     }))
 
     def fake_collect():
@@ -948,12 +966,26 @@ def test_main_meta_backfilled_distinguished(tmp_path, monkeypatch):
     assert F.main() == 0
     meta = _json.loads((tmp_path / "output" / "ips-meta.json").read_text())
     report = _json.loads((tmp_path / "output" / "report.json").read_text())
-    assert meta["1.2.3.4"].get("backfilled") is True
-    assert "backfilled" not in meta["9.9.9.9"]
-    assert meta["9.9.9.9"]["last_seen"] == today.isoformat()
-    assert report["stats"]["meta_backfilled"] == 1
-    assert report["stats"]["meta_stale_30d"] == 0  # 回填条目不冒充“真实陈旧”，也不冒充新鲜
+    assert meta["1.2.3.4"]["last_observed"] is None  # 统一建档的 unknown：只有建档日
+    assert meta["5.6.7.8"]["last_observed"] is None  # 统一建档的 seed 同理（Instinct 178 条）
+    assert meta["9.9.9.9"]["last_observed"] == today.isoformat()  # 本轮真实再发现
+    assert meta["9.9.9.9"]["source"] == "unknown"  # 建档来源不随再发现改写
+    assert meta["9.9.9.9"]["first_seen"] == archive_s
+    assert meta["2.2.2.2"]["last_observed"] == last_40  # 旧标记 + 再发现证据
+    assert all("backfilled" not in e for e in meta.values())  # 旧字段迁移后删除
+    assert report["stats"]["meta_no_observation"] == 2
+    assert report["stats"]["meta_stale_30d"] == 1  # 只有 2.2.2.2（40 天前观测）算陈旧
+    assert "meta_backfilled" not in report["stats"]
 
+    # 第二轮不发现 9.9.9.9：已有真实观测不能回退，仍按本轮（再发现日）计、不单列
+    monkeypatch.setattr(F, "collect_netlas",
+                        lambda: (set(), {"requests": 0, "ips": 0}, F.load_netlas_state()))
+    assert F.main() == 0
+    meta = _json.loads((tmp_path / "output" / "ips-meta.json").read_text())
+    report = _json.loads((tmp_path / "output" / "report.json").read_text())
+    assert meta["9.9.9.9"]["last_observed"] == today.isoformat()
+    assert report["stats"]["meta_no_observation"] == 2
+    assert report["stats"]["meta_stale_30d"] == 1
 
 def test_main_source_and_doh_stats(tmp_path, monkeypatch):
     # OTX 错误、ip138 计数、DoH 超限/失败计数都进 stats，不再只埋在 per_seed 里
@@ -983,3 +1015,389 @@ def test_main_source_and_doh_stats(tmp_path, monkeypatch):
     assert report["stats"]["doh"]["attempted"] == 2
     assert report["stats"]["doh"]["returned_ips"] == 2
     assert report["stats"]["fission_ips"] == 1
+
+
+# ---------- 续修补测：Pickle 残留 6 变异（M8-M12、M14）与 OTX/Netlas 边界 ----------
+
+def test_load_netlas_state_invalid_cycles_done_falls_back_zero(tmp_path, monkeypatch):
+    # M9：cycles_done 非法时回落 0（变异成 999 时本测试变红）
+    import json as _json
+    p = tmp_path / "st.json"
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    for bad in ("abc", {"x": 1}):
+        p.write_text(_json.dumps({"query": F.NETLAS_QUERY, "queue": ["1.0.0.0/8"],
+                                  "cycles_done": bad, "pending": None}))
+        assert F.load_netlas_state()["cycles_done"] == 0
+
+
+def test_save_netlas_state_none_is_noop(tmp_path, monkeypatch):
+    # M10：save_netlas_state(None) 守卫——无状态时静默跳过、不建文件
+    p = tmp_path / "st.json"
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    F.save_netlas_state(None)
+    assert not p.exists()
+
+
+def test_rate_limiter_waits_gap_with_fake_clock(monkeypatch):
+    # M14：wait 必须真的 sleep(gap)（删掉 sleep 时旧测试用 RateLimiter(0) 全绿）
+    clock = [100.0]
+    sleeps = []
+    monkeypatch.setattr(F.time, "monotonic", lambda: clock[0])
+
+    def fake_sleep(s):
+        sleeps.append(s)
+        clock[0] += s
+
+    monkeypatch.setattr(F.time, "sleep", fake_sleep)
+    lim = F.RateLimiter(10.0)
+    lim.last = 100.0
+    lim.wait()  # 距上次 0 秒，等满 10
+    assert sleeps == [10.0] and lim.last == 110.0
+    clock[0] += 4.0  # 过去 4 秒，只需再等 6
+    lim.wait()
+    assert sleeps == [10.0, 6.0] and lim.last == 120.0
+
+
+def test_main_invalid_last_observed_counts_stale(tmp_path, monkeypatch):
+    # M11：末次观测日期非法时按陈旧计（except 分支 stale=True），不静默放过
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 0)
+    import datetime as _dt
+    import json as _json
+    (tmp_path / "output").mkdir()
+    old_s = (_dt.date.today() - _dt.timedelta(days=40)).isoformat()
+    (tmp_path / "output" / "ips.txt").write_text("1.2.3.4\n")
+    (tmp_path / "output" / "ips-meta.json").write_text(_json.dumps({
+        "1.2.3.4": {"first_seen": old_s, "last_seen": old_s, "source": "seed",
+                    "last_observed": "not-a-date"}}))
+    assert F.main() == 0
+    report = _json.loads((tmp_path / "output" / "report.json").read_text())
+    assert report["stats"]["meta_stale_30d"] == 1
+    assert report["stats"]["meta_no_observation"] == 0
+
+
+def test_main_overlap_all_sources_failed_is_skipped(tmp_path, monkeypatch):
+    # M12：对照源全部拉取失败走 skipped 分支并保留逐源明细，不报成零重叠/正常总数
+    _stub_main_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(F, "MAX_SEEDS", 0)
+    monkeypatch.setattr(F, "OVERLAP_KNOWN_URLS", ["https://example.com/known.txt"])
+    (tmp_path / "seeds.txt").write_text("1.2.3.4\n")
+
+    def boom(*a, **k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(F.session, "get", boom)
+    assert F.main() == 0
+    import json as _json
+    report = _json.loads((tmp_path / "output" / "report.json").read_text())
+    overlap = report["stats"]["overlap"]
+    assert overlap["skipped"] is True and overlap["sources"] == []
+    assert overlap["source_details"] == [{"url": "https://example.com/known.txt",
+                                           "ok": False, "ips": 0, "error": "RuntimeError"}]
+    assert "total" not in overlap
+
+
+def test_load_cf_networks_exception_falls_back(monkeypatch):
+    # H-3 残留：拉取抛异常（不是截断）时回落内置清单
+    def boom(*a, **k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(F.session, "get", boom)
+    assert F.load_cf_networks() == [ipaddress.ip_network(c) for c in F.CF_IPV4_FALLBACK]
+
+
+def _fake_clock(monkeypatch, start=1000.0):
+    clock = [start]
+    sleeps = []
+    monkeypatch.setattr(F.time, "monotonic", lambda: clock[0])
+
+    def fake_sleep(s):
+        sleeps.append(s)
+        clock[0] += s
+
+    monkeypatch.setattr(F.time, "sleep", fake_sleep)
+    return clock, sleeps
+
+
+def test_reverse_otx_missing_retry_after_uses_default_backoff(monkeypatch):
+    # 缺 Retry-After 时默认退避 15*(attempt+1)：首轮 429 等 15 秒共享冷却后再试成功
+    saved = dict(F._otx_state)
+    try:
+        F._reset_otx_state()
+        monkeypatch.setattr(F, "OTX_BUDGET", 10000.0)
+        monkeypatch.setitem(F._limits, "otx", F.RateLimiter(0))
+        _clock, sleeps = _fake_clock(monkeypatch)
+        calls = [0]
+
+        class Resp429:
+            status_code = 429
+            headers = {}
+
+            def raise_for_status(self):
+                pass
+
+        class Resp200:
+            status_code = 200
+            headers = {}
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"passive_dns": [{"hostname": "a.example.com", "record_type": "A"}]}
+
+        def fake_get(*a, **k):
+            calls[0] += 1
+            return Resp429() if calls[0] == 1 else Resp200()
+
+        monkeypatch.setattr(F.session, "get", fake_get)
+        assert F.reverse_otx("1.2.3.4") == {"a.example.com"}
+        assert calls[0] == 2
+        assert sleeps and sleeps[0] == 15.0  # 默认退避；改成 0 时这里为红
+    finally:
+        F._otx_state.update(saved)
+
+
+def test_reverse_otx_cooldown_exceeds_budget_stops(monkeypatch):
+    # Retry-After 远超剩余预算：停用 OTX 本轮，不傻等也不提前重试
+    saved = dict(F._otx_state)
+    try:
+        F._reset_otx_state()
+        monkeypatch.setattr(F, "OTX_BUDGET", 100.0)
+        monkeypatch.setitem(F._limits, "otx", F.RateLimiter(0))
+        _fake_clock(monkeypatch)
+        calls = [0]
+
+        class Resp429:
+            status_code = 429
+            headers = {"Retry-After": "9999"}
+
+            def raise_for_status(self):
+                pass
+
+        def fake_get(*a, **k):
+            calls[0] += 1
+            return Resp429()
+
+        monkeypatch.setattr(F.session, "get", fake_get)
+        with pytest.raises(F.OtxStopped):
+            F.reverse_otx("1.2.3.4")
+        assert calls[0] == 1
+        assert "超过剩余预算" in (F._otx_state["stopped"] or "")
+    finally:
+        F._otx_state.update(saved)
+
+
+def test_reverse_otx_already_stopped_and_budget_exhausted(monkeypatch):
+    saved = dict(F._otx_state)
+    try:
+        def no_call(*a, **k):
+            raise AssertionError("已停用/预算用尽时不应发请求")
+
+        monkeypatch.setattr(F.session, "get", no_call)
+        F._reset_otx_state()
+        F._otx_state["stopped"] = "已停用：旧原因"
+        with pytest.raises(F.OtxStopped):
+            F.reverse_otx("1.2.3.4")
+        # 预算已用尽（截止已过）：同样停用，不发请求
+        clock, _sleeps = _fake_clock(monkeypatch)
+        F._reset_otx_state()
+        F._otx_state["deadline"] = clock[0] - 1.0
+        monkeypatch.setattr(F, "OTX_BUDGET", 100.0)
+        with pytest.raises(F.OtxStopped):
+            F.reverse_otx("1.2.3.4")
+        assert "超过预算" in (F._otx_state["stopped"] or "")
+    finally:
+        F._otx_state.update(saved)
+
+
+def _netlas_month_now():
+    import datetime as _dt
+    t = _dt.date.today()
+    return f"{t.year:04d}-{t.month:02d}"
+
+
+def test_collect_netlas_monthly_cap_skips(tmp_path, monkeypatch):
+    # Polsia 中项：自然月用量达到硬上限后整轮跳过、不发请求、不算报错
+    import json as _json
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 5)
+    monkeypatch.setattr(F, "NETLAS_MONTHLY_MAX_REQUESTS", 2)
+    monkeypatch.setattr(F, "NETLAS_INTERVAL_DAYS", 0)
+    (tmp_path / "st.json").write_text(_json.dumps(
+        {"query": F.NETLAS_QUERY, "queue": ["1.0.0.0/8"], "cycles_done": 0, "pending": None,
+         "netlas_usage_month": _netlas_month_now(), "netlas_usage_requests": 2}))
+
+    def fake(*a, **k):
+        raise AssertionError("月度上限内不应发 Netlas 请求")
+
+    monkeypatch.setattr(F, "_netlas", fake)
+    ips, st, state = F.collect_netlas()
+    assert ips == set() and st["skipped"] is True and st["reason"] == "monthly_cap"
+    assert st["requests"] == 0 and st["monthly_requests"] == 2
+    assert st["monthly_max_requests"] == 2 and state["queue"] == ["1.0.0.0/8"]
+
+
+def test_collect_netlas_monthly_cap_stops_mid_run(tmp_path, monkeypatch):
+    # 本轮从月用量 0 起、最多再打 2 次就停（不是只在轮首查一次）
+    import json as _json
+    p = tmp_path / "st.json"
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
+    monkeypatch.setattr(F, "NETLAS_MONTHLY_MAX_REQUESTS", 2)
+    monkeypatch.setattr(F, "NETLAS_INTERVAL_DAYS", 0)
+    p.write_text(_json.dumps({"query": F.NETLAS_QUERY,
+                              "queue": ["1.0.0.0/8", "2.0.0.0/8", "3.0.0.0/8"],
+                              "cycles_done": 0, "pending": None}))
+    monkeypatch.setattr(F, "_netlas", lambda *a, **k: [])
+    ips, st, state = F.collect_netlas()
+    assert st["downloads"] == 2 and st["monthly_requests"] == 2 and st["monthly_capped"] is True
+    assert state["queue"] == ["3.0.0.0/8"]
+    assert _json.loads(p.read_text())["netlas_usage_requests"] == 2
+
+
+def test_collect_netlas_usage_saved_before_failed_call(tmp_path, monkeypatch):
+    # 状态先行（本地落盘）：请求失败也已计数，次轮磁盘状态看得到这次尝试与日期
+    import datetime as _dt
+    import json as _json
+    p = tmp_path / "st.json"
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
+    monkeypatch.setattr(F, "NETLAS_MONTHLY_MAX_REQUESTS", 12)
+    monkeypatch.setattr(F, "NETLAS_INTERVAL_DAYS", 0)
+
+    def fake(*a, **k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(F, "_netlas", fake)
+    ips, st, state = F.collect_netlas()
+    assert "error" in st and st["requests"] == 1
+    on_disk = _json.loads(p.read_text())
+    assert on_disk["netlas_usage_requests"] == 1
+    assert on_disk["last_netlas_date"] == _dt.date.today().isoformat()
+    assert on_disk["queue"] == ["0.0.0.0/0"]  # 失败切片仍在队首等下轮，但次数已计
+
+
+def test_collect_netlas_usage_rolls_over_new_month(tmp_path, monkeypatch):
+    # 跨自然月后计数归零，旧月 999 不挡新月
+    import json as _json
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
+    monkeypatch.setattr(F, "NETLAS_MONTHLY_MAX_REQUESTS", 12)
+    monkeypatch.setattr(F, "NETLAS_INTERVAL_DAYS", 0)
+    (tmp_path / "st.json").write_text(_json.dumps(
+        {"query": F.NETLAS_QUERY, "queue": ["1.0.0.0/8"], "cycles_done": 0, "pending": None,
+         "netlas_usage_month": "2000-01", "netlas_usage_requests": 999}))
+    monkeypatch.setattr(F, "_netlas", lambda *a, **k: [])
+    ips, st, state = F.collect_netlas()
+    assert st["downloads"] == 1 and st["monthly_requests"] == 1
+    assert state["netlas_usage_month"] == _netlas_month_now()
+    assert state["netlas_usage_requests"] == 1
+
+
+def test_load_netlas_state_query_change_preserves_monthly_usage(tmp_path, monkeypatch):
+    # 换 query 只重置切片，不把月度用量/尝试日期一起丢掉（防绕过硬上限）
+    import datetime as _dt
+    import json as _json
+    p = tmp_path / "st.json"
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    yesterday = (_dt.date.today() - _dt.timedelta(days=1)).isoformat()
+    p.write_text(_json.dumps(
+        {"query": "old-query", "queue": ["1.0.0.0/8"], "cycles_done": 3, "pending": None,
+         "netlas_usage_month": _netlas_month_now(), "netlas_usage_requests": 5,
+         "last_netlas_date": yesterday}))
+    st = F.load_netlas_state()
+    assert st["queue"] == ["0.0.0.0/0"] and st["cycles_done"] == 0  # 切片进度重置
+    assert st["netlas_usage_requests"] == 5 and st["last_netlas_date"] == yesterday  # 用量保留
+
+
+def test_collect_netlas_precommit_failure_blocks_call(tmp_path, monkeypatch):
+    # 状态先行落仓失败：停手不调 Netlas（fail-closed），本轮记 error 供告警
+    import json as _json
+    p = tmp_path / "st.json"
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(p))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 5)
+    monkeypatch.setattr(F, "NETLAS_MONTHLY_MAX_REQUESTS", 12)
+    monkeypatch.setattr(F, "NETLAS_INTERVAL_DAYS", 0)
+    monkeypatch.setattr(F, "_netlas_precommit_state", lambda: False)
+
+    def fake(*a, **k):
+        raise AssertionError("先行落仓失败时不应发 Netlas 请求")
+
+    monkeypatch.setattr(F, "_netlas", fake)
+    ips, st, state = F.collect_netlas()
+    assert "先行落仓" in st["error"] and st["requests"] == 0
+    assert _json.loads(p.read_text())["netlas_usage_requests"] == 1  # 已预留计数
+
+
+def test_netlas_precommit_state_pushes_and_fails_closed(monkeypatch):
+    # 先行落仓 helper：add -> 有差异才 commit -> push 到当前分支；push 失败返回 False；
+    # 未开启（本地默认）时直接放行且不碰 git
+    monkeypatch.setenv("NETLAS_STATE_PRECOMMIT", "1")
+    monkeypatch.setenv("GITHUB_REF_NAME", "main")
+    commands = []
+
+    class R:
+        def __init__(self, rc, stdout="", stderr=""):
+            self.returncode = rc
+            self.stdout = stdout
+            self.stderr = stderr
+
+    def fake_ok(args, capture_output=True, text=True, timeout=None, env=None):
+        commands.append(list(args))
+        if args[1:3] == ["diff", "--cached"]:
+            return R(1)  # 有暂存差异
+        return R(0)
+
+    monkeypatch.setattr(F.subprocess, "run", fake_ok)
+    assert F._netlas_precommit_state() is True
+    assert any("commit" in c for c in commands)
+    assert any("push" in c and "HEAD:refs/heads/main" in c for c in commands)
+
+    def fake_push_fail(args, capture_output=True, text=True, timeout=None, env=None):
+        if "push" in args:
+            return R(1, stderr="rejected")
+        if args[1:3] == ["diff", "--cached"]:
+            return R(1)
+        return R(0)
+
+    monkeypatch.setattr(F.subprocess, "run", fake_push_fail)
+    assert F._netlas_precommit_state() is False
+
+    monkeypatch.delenv("NETLAS_STATE_PRECOMMIT", raising=False)
+
+    def no_git(*a, **k):
+        raise AssertionError("未开启先行落仓时不应调 git")
+
+    monkeypatch.setattr(F.subprocess, "run", no_git)
+    assert F._netlas_precommit_state() is True
+
+
+def test_collect_netlas_no_key_or_zero_max_skips(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "")
+    monkeypatch.setattr(F, "NETLAS_MONTHLY_MAX_REQUESTS", 12)
+    ips, st, state = F.collect_netlas()
+    assert ips == set() and st == {"skipped": True} and state is None
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 0)
+    ips, st, state = F.collect_netlas()
+    assert ips == set() and st == {"skipped": True} and state is None
+
+
+def test_collect_netlas_non_list_response_is_error_and_keeps_slice(tmp_path, monkeypatch):
+    # 返回非列表走失败分支：切片留队首，错误进 stats（不静默当空片消费掉）
+    monkeypatch.setattr(F, "NETLAS_STATE_FILE", str(tmp_path / "st.json"))
+    monkeypatch.setattr(F, "NETLAS_API_KEY", "k")
+    monkeypatch.setattr(F, "NETLAS_MAX_REQUESTS", 10)
+    monkeypatch.setattr(F, "NETLAS_MONTHLY_MAX_REQUESTS", 12)
+    monkeypatch.setattr(F, "NETLAS_INTERVAL_DAYS", 0)
+    monkeypatch.setattr(F, "_netlas", lambda *a, **k: {"not": "a list"})
+    ips, st, state = F.collect_netlas()
+    assert ips == set() and "不是列表" in st["error"] and st["requests"] == 1
+    assert state["queue"] == ["0.0.0.0/0"]

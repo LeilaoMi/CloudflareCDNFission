@@ -42,11 +42,17 @@ jobs:
           NETLAS_API_KEY: ${{ secrets.NETLAS_API_KEY }}
           OTX_API_KEY: ${{ secrets.OTX_API_KEY }}
           NETLAS_QUERY: ${{ vars.NETLAS_QUERY }}
+          # 请求前先把用量状态 commit/push 回仓（状态先行落仓）：Run 崩溃或末尾
+          # Commit 失败时次日也不会重打已计次数；推送失败则停手不调 Netlas
+          NETLAS_STATE_PRECOMMIT: "1"
           # env 直传（不再 echo 写 $GITHUB_ENV）：没填时为空串，程序按未设置用默认源；填 none 跳过
           OVERLAP_KNOWN_URLS: ${{ vars.OVERLAP_KNOWN_URLS }}
           MAX_SEEDS: ${{ inputs.max_seeds || '200' }}
         run: python Fission.py
       - name: Commit
+        # if: always()：Run 失败/崩溃时也把已落盘的 netlas_state.json（月度用量、
+        # 尝试日期、空跑/报错计数）提交回仓，次日不重打；无变化时下面会直接退出
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
