@@ -37,15 +37,13 @@ jobs:
           FISSION_SEEDS: ${{ secrets.FISSION_SEEDS }}
         run: |
           if [ -n "$FISSION_SEEDS" ]; then printf '%s\n' "$FISSION_SEEDS" >> seeds.txt; fi
-      - name: Overlap sources
-        # 只有填了才传：没填时不设变量，程序用默认四个源；填 none 则程序跳过重叠度计算
-        if: vars.OVERLAP_KNOWN_URLS != ''
-        run: echo "OVERLAP_KNOWN_URLS=${{ vars.OVERLAP_KNOWN_URLS }}" >> "$GITHUB_ENV"
       - name: Run
         env:
           NETLAS_API_KEY: ${{ secrets.NETLAS_API_KEY }}
           OTX_API_KEY: ${{ secrets.OTX_API_KEY }}
           NETLAS_QUERY: ${{ vars.NETLAS_QUERY }}
+          # env 直传（不再 echo 写 $GITHUB_ENV）：没填时为空串，程序按未设置用默认源；填 none 跳过
+          OVERLAP_KNOWN_URLS: ${{ vars.OVERLAP_KNOWN_URLS }}
           MAX_SEEDS: ${{ inputs.max_seeds || '200' }}
         run: python Fission.py
       - name: Commit
@@ -77,16 +75,25 @@ jobs:
             fi
           done
           exit 1
-      - name: Check empty runs
-        # 空跑计数已随上一步提交入库；连续 3 轮空跑（没有新增 IP 且 Netlas 无产出）让本轮标红，别再静默绿
+      - name: Check alarms
+        # 三类静默失败都标红，别再静默绿：连续 3 轮空跑、Netlas 配 key 连续报错、产出断崖
+        # 计数已随上一步提交入库（empty_runs/netlas_error_runs 在状态文件，断崖标记在 report.json）
         run: |
           python - <<'PY'
           import json, os
-          path = "output/netlas_state.json"
-          n = 0
-          if os.path.exists(path):
-              n = json.load(open(path)).get("empty_runs", 0)
-          print(f"empty_runs={n}")
-          if n >= 3:
+          state = {}
+          if os.path.exists("output/netlas_state.json"):
+              state = json.load(open("output/netlas_state.json"))
+          stats = {}
+          if os.path.exists("output/report.json"):
+              stats = json.load(open("output/report.json")).get("stats", {})
+          empty_runs = state.get("empty_runs", 0)
+          netlas_error_runs = int(state.get("netlas_error_runs") or stats.get("netlas_error_runs") or 0)
+          print(f"empty_runs={empty_runs} netlas_error_runs={netlas_error_runs} cliff={stats.get('cliff', False)}")
+          if empty_runs >= 3:
               raise SystemExit("连续 3 轮空跑：没有新增 IP 且 Netlas 无产出，见 report.json 的 healthy/empty_runs")
+          if netlas_error_runs >= 2:
+              raise SystemExit("Netlas 配了 key 却连续报错，见 report.json 的 netlas_error_runs/netlas.error")
+          if stats.get("cliff"):
+              raise SystemExit("产出断崖：domains/fission_ips 跌破前几轮中位数 20%，见 report.json 的 cliff 标记")
           PY
