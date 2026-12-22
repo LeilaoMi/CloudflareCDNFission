@@ -13,7 +13,7 @@
  "netlas_usage_month": "2026-12",
  "netlas_usage_requests": 2,
  "last_netlas_date": "2026-12-22",
- "netlas_error_runs": 1,
+ "netlas_error_runs": 2,
  "run_history": [
   {
    "domains": 3910,
@@ -22,6 +22,10 @@
   {
    "domains": 2743,
    "fission_ips": 712
+  },
+  {
+   "domains": 15248,
+   "fission_ips": 2393
   }
  ]
 }
