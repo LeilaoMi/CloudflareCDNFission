@@ -27,6 +27,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}   # 取分支最新提交，而不是触发时的 SHA
+          # 定时任务 output 直推 main：用 deploy key 身份推送（ruleset DeployKey bypass），
+          # GITHUB_TOKEN 直推会被 protect-default-branch 的 PR 要求拒绝（GH013）。
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
