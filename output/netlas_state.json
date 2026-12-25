@@ -1,7 +1,6 @@
 {
  "query": "http.headers.server:\"cloudflare\" AND port:443 AND http.status_code:403 AND geo.country:US AND host_type:ip",
  "queue": [
-  "23.240.0.0/12",
   "24.0.0.0/5",
   "32.0.0.0/3",
   "64.0.0.0/2",
@@ -9,11 +8,11 @@
  ],
  "cycles_done": 0,
  "pending": null,
- "empty_runs": 1,
+ "empty_runs": 0,
  "netlas_usage_month": "2026-12",
  "netlas_usage_requests": 3,
  "last_netlas_date": "2026-12-25",
- "netlas_error_runs": 2,
+ "netlas_error_runs": 0,
  "run_history": [
   {
    "domains": 3910,
@@ -30,6 +29,10 @@
   {
    "domains": 16841,
    "fission_ips": 2717
+  },
+  {
+   "domains": 11882,
+   "fission_ips": 1010
   }
  ]
 }
