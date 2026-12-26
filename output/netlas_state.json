@@ -37,6 +37,10 @@
   {
    "domains": 24579,
    "fission_ips": 1939
+  },
+  {
+   "domains": 4406,
+   "fission_ips": 670
   }
  ]
 }
