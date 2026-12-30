@@ -16,10 +16,6 @@
  "netlas_error_runs": 0,
  "run_history": [
   {
-   "domains": 15248,
-   "fission_ips": 2393
-  },
-  {
    "domains": 16841,
    "fission_ips": 2717
   },
@@ -42,6 +38,10 @@
   {
    "domains": 31869,
    "fission_ips": 2547
+  },
+  {
+   "domains": 15104,
+   "fission_ips": 5087
   }
  ]
 }
