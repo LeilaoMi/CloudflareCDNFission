@@ -1,7 +1,6 @@
 {
  "query": "http.headers.server:\"cloudflare\" AND port:443 AND http.status_code:403 AND geo.country:US AND host_type:ip",
  "queue": [
-  "24.0.0.0/6",
   "28.0.0.0/6",
   "32.0.0.0/3",
   "64.0.0.0/2",
@@ -15,10 +14,6 @@
  "last_netlas_date": "2026-12-31",
  "netlas_error_runs": 0,
  "run_history": [
-  {
-   "domains": 16841,
-   "fission_ips": 2717
-  },
   {
    "domains": 11882,
    "fission_ips": 1010
@@ -42,6 +37,10 @@
   {
    "domains": 15104,
    "fission_ips": 5087
+  },
+  {
+   "domains": 5284,
+   "fission_ips": 1516
   }
  ]
 }
