@@ -1,38 +1,36 @@
 {
  "stats": {
   "netlas": {
-   "downloads": 1,
-   "slices_done": 1,
-   "truncated_slices": 0,
-   "malformed_rows": 0,
-   "requests": 1,
-   "ips": 25,
+   "skipped": true,
+   "reason": "interval",
+   "requests": 0,
+   "ips": 0,
    "queue_left": 4,
    "cycles_done": 0,
-   "usage_month": "2026-12",
-   "monthly_requests": 5,
+   "usage_month": "2027-01",
+   "monthly_requests": 0,
    "monthly_max_requests": 12
   },
   "seeds_used": 200,
-  "seeds_bootstrapped": 179,
-  "domains": 5284,
-  "netlas_ips": 25,
-  "fission_ips": 1516,
-  "new_this_run": 607,
-  "total": 19082,
+  "seeds_bootstrapped": 200,
+  "domains": 16310,
+  "netlas_ips": 0,
+  "fission_ips": 1285,
+  "new_this_run": 633,
+  "total": 19715,
   "empty_runs": 0,
   "healthy": true,
   "netlas_error_runs": 0,
   "cliff": false,
   "cliff_domains": false,
   "cliff_fission_ips": false,
-  "meta_total": 19082,
+  "meta_total": 19715,
   "meta_stale_30d": 0,
-  "meta_no_observation": 2101,
+  "meta_no_observation": 2097,
   "sources": {
    "otx": {
     "ok_seeds": 200,
-    "domains": 5298
+    "domains": 19561
    },
    "ip138": {
     "ok_seeds": 0,
@@ -41,23 +39,23 @@
    }
   },
   "doh": {
-   "attempted": 5284,
+   "attempted": 16310,
    "failed": 0,
    "deadline_skipped": 0,
-   "returned_ips": 10424,
+   "returned_ips": 34227,
    "retries": 0
   },
   "otx_stopped": null,
   "overlap": {
    "total": {
-    "total": 19082,
-    "known": 1183,
-    "new": 17899
+    "total": 19715,
+    "known": 1185,
+    "new": 18530
    },
    "new_run": {
-    "total": 607,
-    "known": 7,
-    "new": 600
+    "total": 633,
+    "known": 13,
+    "new": 620
    },
    "sources": [
     "https://zip.cm.edu.kg/all.txt",
@@ -73,7 +71,7 @@
     {
      "url": "https://zip.cm.edu.kg/all.txt",
      "ok": true,
-     "ips": 5783
+     "ips": 5757
     },
     {
      "url": "https://countrymerge.pages.dev/all.txt",
@@ -83,7 +81,7 @@
     {
      "url": "https://raw.githubusercontent.com/NiREvil/vless/main/sub/country_proxies/US.txt",
      "ok": true,
-     "ips": 544
+     "ips": 546
     },
     {
      "url": "https://dns.google/resolve?name=ProxyIP.US.CMLiussss.net&type=A",
@@ -116,803 +114,803 @@
   "verify_sample": 30
  },
  "per_seed": {
-  "24.120.185.195": {
+  "149.104.24.13": {
    "otx": 0,
    "ip138": "err:ConnectTimeout"
   },
-  "24.144.112.168": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.144.82.46": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.144.86.178": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.172.48.219": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.18.216.84": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.100.46": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.107.230": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.109.151": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.119.72": {
-   "otx": 11,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.121.21": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.122.93": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.70.21": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.72.238": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.199.78.42": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.233.18.39": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.249.30.168": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.43.246.246": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.47.200.124": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.63.24.17": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "24.7.32.104": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "5.253.29.83": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "5.253.30.228": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "5.253.31.118": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "5.253.42.108": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "5.253.59.108": {
+  "149.104.26.89": {
    "otx": 3,
    "ip138": "err:ConnectTimeout"
   },
-  "5.253.198.35": {
-   "otx": 76,
-   "ip138": "err:ConnectTimeout"
-  },
-  "5.253.228.209": {
+  "149.104.27.111": {
    "otx": 0,
    "ip138": "err:ConnectTimeout"
   },
-  "5.254.55.34": {
-   "otx": 500,
-   "ip138": "err:ConnectTimeout"
-  },
-  "5.255.115.72": {
-   "otx": 222,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.7.198.46": {
-   "otx": 499,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.25.82.229": {
-   "otx": 499,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.39.214.218": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.133.186.155": {
+  "149.104.31.208": {
    "otx": 1,
    "ip138": "err:ConnectTimeout"
   },
-  "8.148.22.40": {
-   "otx": 1,
+  "149.104.34.78": {
+   "otx": 274,
    "ip138": "err:ConnectTimeout"
   },
-  "8.209.83.19": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.210.85.194": {
-   "otx": 6,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.210.105.177": {
-   "otx": 314,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.210.137.237": {
-   "otx": 12,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.210.193.171": {
-   "otx": 6,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.210.224.177": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.210.227.51": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.211.39.219": {
-   "otx": 35,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.212.65.162": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.216.61.208": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.217.56.239": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.217.172.135": {
-   "otx": 500,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.217.211.72": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.218.70.238": {
-   "otx": 17,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.218.208.240": {
-   "otx": 500,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.218.242.41": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.219.155.125": {
-   "otx": 9,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.219.185.66": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.219.195.31": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.98.181": {
-   "otx": 5,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.101.254": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.108.10": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.110.149": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.113.157": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.115.167": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.118.118": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.124.196": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.172.7": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.221.173.55": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.222.68.245": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.222.71.83": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.222.76.79": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.222.77.212": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.222.78.171": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.222.79.51": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.222.185.236": {
-   "otx": 4,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.222.193.153": {
-   "otx": 3,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.228.126.62": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.228.233.217": {
-   "otx": 192,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.229.130.96": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.229.142.165": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.229.167.239": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.229.223.108": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.231.52.43": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.231.135.184": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.231.194.94": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.231.248.173": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.232.166.194": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.233.58.40": {
-   "otx": 4,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.233.166.209": {
-   "otx": 500,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.233.240.2": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.234.71.242": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.234.151.252": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.234.190.146": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "8.235.104.136": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.141.174.163": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.160.33.115": {
-   "otx": 4,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.205.153.224": {
-   "otx": 4,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.5.141": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.8.180": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.9.185": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.11.209": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.24.79": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.28.240": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.34.250": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.88.144": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.112.142": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.136.149": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.143.113": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.157.123": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.160.20": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "9.247.241.30": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "12.131.157.82": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.32.164.94": {
-   "otx": 10,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.32.179.43": {
-   "otx": 175,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.32.205.23": {
-   "otx": 500,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.32.230.33": {
-   "otx": 46,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.33.82.14": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.33.109.87": {
-   "otx": 3,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.35.78.15": {
-   "otx": 46,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.42.188.222": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.43.75.95": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.43.235.166": {
-   "otx": 3,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.49.27.37": {
-   "otx": 13,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.52.102.143": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.52.162.71": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.52.188.95": {
-   "otx": 500,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.52.192.39": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.52.205.219": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.52.220.138": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.56.189.77": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.56.218.168": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.56.251.23": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.57.18.254": {
-   "otx": 3,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.57.91.170": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.57.154.93": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.57.167.39": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.57.175.157": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.57.241.219": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.57.247.178": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.57.248.23": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.13.217": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.15.127": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.31.145": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.36.209": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.47.216": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.53.46": {
-   "otx": 4,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.68.99": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.75.70": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.113.246": {
-   "otx": 4,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.147.220": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.149.157": {
-   "otx": 3,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.172.171": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.193.162": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.58.202.7": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.13.95": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.14.97": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.39.16": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.50.157": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.51.119": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.69.237": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.82.163": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.124.131": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.156.81": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.189.105": {
-   "otx": 3,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.190.96": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.228.219": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.59.232.223": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.14.27": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.56.254": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.60.126": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.70.200": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.95.86": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.167.59": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.173.192": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.220.21": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.232.45": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.237.141": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.60.255.118": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.61.25.245": {
-   "otx": 2,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.61.123.245": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.61.150.6": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.61.231.168": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.62.52.13": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.62.67.213": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.62.127.104": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.62.142.160": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.62.226.218": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.63.62.62": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.63.89.247": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.63.106.125": {
-   "otx": 1,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.63.165.38": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.63.212.88": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.63.245.91": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.63.253.43": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.68.205.226": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.112.134.150": {
-   "otx": 0,
-   "ip138": "err:ConnectTimeout"
-  },
-  "13.113.48.25": {
+  "149.118.78.152": {
    "otx": 0,
    "ip138": "err:ConnectTimeout"
   },
-  "13.113.73.172": {
+  "149.120.136.9": {
    "otx": 0,
    "ip138": "err:ConnectTimeout"
   },
-  "13.113.160.93": {
+  "149.120.159.251": {
    "otx": 8,
    "ip138": "err:ConnectTimeout"
   },
-  "13.113.185.69": {
+  "149.120.164.125": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "149.120.182.23": {
+   "otx": 429,
+   "ip138": "err:ConnectTimeout"
+  },
+  "149.248.5.223": {
+   "otx": 5,
+   "ip138": "err:ConnectTimeout"
+  },
+  "149.248.19.213": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "149.248.196.32": {
+   "otx": 258,
+   "ip138": "err:ConnectTimeout"
+  },
+  "149.255.56.22": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "149.255.58.154": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "149.255.62.174": {
+   "otx": 337,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.109.11.223": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.109.155.175": {
+   "otx": 22,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.129.152.200": {
+   "otx": 15,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.136.14.119": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.136.54.5": {
    "otx": 0,
    "ip138": "err:ConnectTimeout"
   },
-  "13.114.62.27": {
+  "150.136.87.192": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.136.105.229": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.136.117.165": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.136.139.228": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.136.226.19": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.136.243.175": {
    "otx": 3,
    "ip138": "err:ConnectTimeout"
   },
-  "13.114.131.104": {
+  "150.171.109.148": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.5.126": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.7.216": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.62.103": {
    "otx": 1,
    "ip138": "err:ConnectTimeout"
   },
-  "13.114.135.229": {
+  "150.230.63.93": {
    "otx": 1,
    "ip138": "err:ConnectTimeout"
   },
-  "13.114.233.246": {
+  "150.230.78.183": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.155.135": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.195.39": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.196.248": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.218.53": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.221.148": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.230.249.48": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.241.82.157": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "150.241.95.16": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.80.56.155": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.80.119.182": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.1.242": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.2.137": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.64.119": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.65.242": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.66.137": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.128.119": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.129.242": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.130.137": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.193.242": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.101.194.137": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.106.96.1": {
+   "otx": 54,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.145.78.30": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.244.91.139": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.244.201.180": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.245.90.160": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.245.191.182": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.247.34.217": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "151.248.117.124": {
+   "otx": 9,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.32.169.231": {
+   "otx": 155,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.32.174.235": {
+   "otx": 19,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.32.188.117": {
+   "otx": 7,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.32.225.220": {
+   "otx": 12,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.32.239.17": {
+   "otx": 99,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.42.144.66": {
+   "otx": 109,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.42.238.44": {
+   "otx": 23,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.17.63": {
+   "otx": 207,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.19.169": {
+   "otx": 293,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.50.163": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.92.106": {
+   "otx": 161,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.117.141": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.168.39": {
+   "otx": 31,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.185.226": {
+   "otx": 18,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.227.185": {
+   "otx": 26,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.53.237.29": {
+   "otx": 163,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.67.64.55": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.67.74.247": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.67.85.239": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.67.110.49": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.67.126.254": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.67.216.43": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.67.230.37": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.69.224.226": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.69.239.161": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.70.80.151": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.70.85.63": {
+   "otx": 4,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.70.86.184": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.70.161.6": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.70.239.74": {
+   "otx": 4,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.89.64.69": {
+   "otx": 207,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.115.50.2": {
+   "otx": 312,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.175.4.19": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.175.37.5": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.175.67.17": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.175.243.154": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "152.228.191.232": {
+   "otx": 4,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.51.174.9": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.52.255.39": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.56.171.216": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.75.225.187": {
+   "otx": 274,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.75.245.15": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.79.172.49": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.80.22.78": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.92.8.27": {
+   "otx": 489,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.92.9.91": {
+   "otx": 277,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.115.26.250": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.121.45.101": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.122.205.7": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.123.7.214": {
+   "otx": 249,
+   "ip138": "err:ConnectTimeout"
+  },
+  "153.127.213.254": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.7.183.116": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.9.227.100": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.9.241.186": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.9.243.154": {
+   "otx": 13,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.9.245.115": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.12.28.137": {
+   "otx": 16,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.12.31.240": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.12.84.203": {
+   "otx": 66,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.12.93.6": {
+   "otx": 7,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.12.178.75": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.16.183.151": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.19.187.5": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.19.198.207": {
+   "otx": 4,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.23.133.25": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.23.140.166": {
+   "otx": 79,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.26.224.179": {
+   "otx": 12,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.26.248.112": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.26.249.93": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.26.250.117": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.26.251.114": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.26.252.93": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.26.253.106": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.26.254.113": {
+   "otx": 5,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.29.150.41": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.29.154.17": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.31.114.136": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.31.171.24": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.31.184.110": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.31.193.197": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.31.194.202": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.31.195.181": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.39.127.52": {
+   "otx": 9,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.40.61.228": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.44.28.145": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.44.29.75": {
+   "otx": 500,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.44.31.151": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.53.75.245": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.64.246.253": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.64.255.253": {
+   "otx": 8,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.82.35.248": {
+   "otx": 11,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.82.37.84": {
+   "otx": 29,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.82.51.67": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.83.237.143": {
+   "otx": 5,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.83.239.39": {
+   "otx": 15,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.58.174": {
+   "otx": 489,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.60.150": {
+   "otx": 495,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.61.243": {
+   "otx": 498,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.63.176": {
+   "otx": 478,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.130.205": {
+   "otx": 31,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.131.150": {
+   "otx": 39,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.163.74": {
+   "otx": 5,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.198.45": {
+   "otx": 19,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.250.58": {
+   "otx": 18,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.85.254.113": {
+   "otx": 4,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.88.101.139": {
+   "otx": 31,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.89.72.162": {
+   "otx": 23,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.89.74.179": {
+   "otx": 13,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.89.79.82": {
+   "otx": 61,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.89.233.3": {
+   "otx": 34,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.91.59.233": {
+   "otx": 7,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.91.110.217": {
+   "otx": 6,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.92.232.221": {
+   "otx": 38,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.92.233.212": {
+   "otx": 3,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.92.234.213": {
+   "otx": 14,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.92.235.195": {
+   "otx": 5,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.92.236.218": {
+   "otx": 87,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.92.237.216": {
+   "otx": 89,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.92.238.219": {
+   "otx": 8,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.92.239.221": {
+   "otx": 10,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.94.234.78": {
+   "otx": 16,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.127.54.166": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.194.154.207": {
+   "otx": 13,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.194.156.243": {
+   "otx": 4,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.194.159.73": {
+   "otx": 37,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.194.169.186": {
+   "otx": 5,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.194.179.164": {
+   "otx": 0,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.194.255.131": {
+   "otx": 345,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.195.85.173": {
+   "otx": 26,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.195.88.20": {
+   "otx": 8,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.197.191.126": {
+   "otx": 5,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.197.227.209": {
+   "otx": 8,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.197.241.74": {
+   "otx": 1,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.198.41.245": {
+   "otx": 135,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.198.50.252": {
+   "otx": 56,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.200.132.96": {
+   "otx": 163,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.201.84.233": {
+   "otx": 2,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.201.86.150": {
+   "otx": 270,
+   "ip138": "err:ConnectTimeout"
+  },
+  "154.201.93.126": {
    "otx": 0,
    "ip138": "err:ConnectTimeout"
   }
